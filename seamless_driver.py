@@ -146,6 +146,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "subtitles": True,
     "timeout_s": 120,
     "vad_threshold": 0.018,
+    "remote_vad_threshold": 0.012,
+    "physical_mic": "",
+    "physical_output": "",
     "silence_ms": 700,
     "min_utterance_ms": 350,
     "max_utterance_ms": 12000,
@@ -257,6 +260,11 @@ def validate_config(raw: dict[str, Any]) -> dict[str, Any]:
         "subtitles": _as_bool(merged["subtitles"]),
         "timeout_s": _as_int(merged["timeout_s"], "timeout_s", 5, 600),
         "vad_threshold": _as_float(merged["vad_threshold"], "vad_threshold", 0.001, 0.5),
+        "remote_vad_threshold": _as_float(
+            merged["remote_vad_threshold"], "remote_vad_threshold", 0.001, 0.5
+        ),
+        "physical_mic": str(merged.get("physical_mic") or "").strip(),
+        "physical_output": str(merged.get("physical_output") or "").strip(),
         "silence_ms": _as_int(merged["silence_ms"], "silence_ms", 200, 5000),
         "min_utterance_ms": _as_int(merged["min_utterance_ms"], "min_utterance_ms", 100, 3000),
         "max_utterance_ms": _as_int(merged["max_utterance_ms"], "max_utterance_ms", 1000, 30000),
@@ -407,11 +415,15 @@ class SeamlessDriver:
                 raw = response.read()
                 return raw, {k.lower(): v for k, v in response.headers.items()}, response.status
         except urllib.error.HTTPError as exc:
-            raw = exc.read()
+            try:
+                raw = exc.read()
+                code = exc.code
+            finally:
+                exc.close()
             detail_text, detail_obj = _decode_error_body(raw)
             raise SeamlessError(
-                f"SeamlessM4T respondió {exc.code}: {detail_text}",
-                status=exc.code,
+                f"SeamlessM4T respondió {code}: {detail_text}",
+                status=code,
                 detail=detail_obj,
             ) from exc
         except (urllib.error.URLError, socket.timeout, TimeoutError, OSError) as exc:

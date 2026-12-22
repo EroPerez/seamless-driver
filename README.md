@@ -1,85 +1,171 @@
 # Seamless Driver
 
-Pequeño puente local para configurar y usar una API **SeamlessM4T** (por defecto en
-`http://127.0.0.1:8081`) desde una app web de conversación y desde la línea de
-comandos. Todo usa solo la biblioteca estándar de Python 3 y JavaScript del navegador:
-no hay dependencias que instalar.
+Aplicación de escritorio para **Linux** que convierte tu equipo en un puente de
+voz manos libres para llamadas remotas. Crea dispositivos virtuales de audio en
+PipeWire/PulseAudio y traduce en ambos sentidos la conversación entre tú y la
+persona remota usando el servidor **SeamlessM4T** configurado.
 
-La app permite:
+- **Interfaz nativa** GTK4 + libadwaita, en español.
+- **Micrófono virtual** `Seamless Driver Mic`: la app de llamadas recibe aquí tu
+  voz traducida.
+- **Altavoz virtual** `Seamless Driver Call`: la app de llamadas envía aquí la
+  voz remota; el puente la captura y la traduce a tu oído.
+- **Manos libres en ambos lados** con detección de voz (VAD) e interrupción
+  (*barge-in*) cuando empiezas a hablar mientras suena la voz remota.
+- **Subtítulos en vivo** en una ventana flotante compacta.
+- Funciona con Zoom, Google Meet, Discord, navegadores y cualquier app que
+  permita elegir micrófono y altavoz del sistema.
 
-- Conversar entre dos idiomas con **S2ST** (`/v1/audio/translations`), con turnos
-  alternos automáticos, manos libres con detección de voz o pulsar para hablar.
-- Escuchar la voz traducida por el altavoz elegido y ver subtítulos asíncronos
-  (ASR + T2TT) sin bloquear el audio.
-- Probar **T2TT** por `/v1/translate` y `/v1/responses`.
-- Transcribir audios (ASR), traducir voz desde un archivo (S2ST) y sintetizar voz
-  (T2ST) desde texto.
-- Guardar la URL, los idiomas, las voces y los ajustes de VAD en el equipo.
-- Usar una cascada de respaldo `ASR → T2TT → TTS` si se elige o si falla S2ST.
+La app solo se conecta con el servidor SeamlessM4T indicado en **Ajustes**
+(por defecto `http://127.0.0.1:8081`), salvo para comprobar la salud de la API.
 
-## Inicio rápido
+## Requisitos
 
-Con la API SeamlessM4T ya levantada en `http://127.0.0.1:8081`:
+- Linux con PipeWire (probado en Fedora 45 Workstation con GNOME/Wayland) y
+  `pactl`, `parec`, `paplay` del paquete `pulseaudio-utils`.
+- Python 3 con `python3-gobject`, GTK4 y libadwaita.
+- Un servidor SeamlessM4T accesible (por ejemplo en `http://127.0.0.1:8081`).
+
+En Fedora:
 
 ```sh
-python3 app.py
+sudo dnf install pipewire pipewire-pulseaudio pulseaudio-utils \
+  python3-gobject gtk4 libadwaita
 ```
 
-Abre <http://127.0.0.1:8765> en el navegador. Opciones útiles:
+## Instalación
+
+Desde este directorio, sin necesidad de root:
 
 ```sh
-python3 app.py --no-browser
-python3 app.py --port 8766 --url http://127.0.0.1:8081
-python3 app.py --config ~/mi-config-seamless.json
+./install.sh
 ```
 
-Para usar el micrófono, el navegador debe abrir la app en `localhost` o
-`127.0.0.1` y conceder el permiso cuando lo pida. La salida de audio concreta se
-puede elegir en Chrome/Edge mediante `HTMLMediaElement.setSinkId`; en otros
-navegadores se usa la salida del sistema.
+El instalador copia la app, el icono y el lanzador para el usuario actual:
 
-## Conversación en vivo
+| Ruta | Contenido |
+|---|---|
+| `~/.local/share/seamless-driver/` | código de la app, `daemon.py` y recursos |
+| `~/.local/bin/seamless-driver` | lanzador de la app de escritorio |
+| `~/.local/share/applications/seamless-driver.desktop` | entrada en el menú de aplicaciones |
+| `~/.local/share/icons/hicolor/scalable/apps/io.github.seamlessdriver.App.svg` | icono |
+| `~/.config/systemd/user/seamless-driver-daemon.service` | servicio local de usuario |
+| `~/.config/seamless-driver/config.json` | configuración y preferencias |
 
-1. Comprueba la píldora de conexión de la cabecera; debe indicar `M4T 2.2.0`
-   (o la versión del servidor) en verde.
-2. Elige los idiomas de los lados **A** y **B** (códigos ISO como `spa`, `eng`,
-   `fra`, `deu`, `por`, `cat`, `jpn`…) y pulsa **Iniciar conversación**.
-3. En **Manos libres**, cada lado habla cuando su panel está activo. El VAD abre
-   la captura al superar el umbral y la cierra tras el silencio configurado.
-4. En **Pulsar para hablar**, mantén pulsado el panel del lado que habla y suelta
-   para enviar el turno.
-5. El audio traducido se reproduce en el lado contrario. Con **Alternar turno**
-   activado, el turno pasa automáticamente al otro participante.
-6. Si los subtítulos están activados, tras recibir el audio se transcribe el
-   turno y se traduce el texto en paralelo. El historial guarda cada turno y
-   permite volver a reproducirlo.
+Si el servicio de usuario de systemd no está disponible (contenedores, pruebas),
+usa `./install.sh --no-systemd`: la app arrancará el servicio local por su cuenta
+al abrirse.
 
-Los altavoces y micrófonos se eligen en **Ajustes → Captura y audio**. Si el
-micrófono guardado ya no existe, la app avisa y usa el predeterminado. En modo
-pulsar para hablar, pulsar mientras suena una respuesta corta la reproducción
-(barge-in).
+Para desinstalar:
 
-## Ruta de traducción
+```sh
+./uninstall.sh          # conserva la configuración
+./uninstall.sh --purge  # borra también ~/.config/seamless-driver
+```
 
-- **S2ST directo** (por defecto): el audio capturado se envía a
-  `POST /v1/audio/translations` y el WAV traducido vuelve de inmediato. Es la
-  ruta recomendada para mantener baja la latencia.
-- **Cascada**: `POST /v1/audio/transcriptions` → `POST /v1/translate` →
-  `POST /v1/audio/speech`. Devuelve también el texto de origen y el traducido.
-- **Respaldo automático**: si S2ST falla y la casilla está activa, el turno se
-  reintenta por la cascada y se muestra un aviso en el historial.
+La desinstalación detiene el puente, descarga los dispositivos virtuales de
+PipeWire y elimina los archivos instalados.
 
-Los audios se convierten en el navegador a WAV PCM 16 bits, mono, 16 kHz antes de
-enviarse. Las respuestas de voz del servidor también son WAV 16 kHz mono.
+## Uso en una llamada
 
-## Pestañas
+1. Abre **Seamless Driver** desde el menú de aplicaciones o ejecutando
+   `~/.local/bin/seamless-driver`. La app arranca el servicio local si hace falta.
+2. En la pestaña **Llamada**, comprueba que la píldora de estado indica
+   `Listo` y que la API SeamlessM4T aparece conectada.
+3. Pulsa **Iniciar puente**. Se crean los dispositivos virtuales:
+   - **Micrófono**: `Seamless Driver Mic`
+   - **Altavoz / salida**: `Seamless Driver Call`
+   (nombres internos: `seamless_driver_mic` y `seamless_driver_call`).
+4. En Zoom, Meet, Discord, el navegador o tu app de llamadas elige:
+   - **Micrófono** → `Seamless Driver Mic`
+   - **Altavoz / salida de audio** → `Seamless Driver Call`
+5. En **Ajustes → Puente de audio y detección de voz** elige tu micrófono
+   físico y tus auriculares o altavoz reales. El puente captura tu micrófono
+   físico, traduce tu voz y la inyecta en `Seamless Driver Mic`; captura la voz
+   remota de `Seamless Driver Call` y reproduce su traducción en tu salida
+   física.
+6. Habla con naturalidad. El VAD de cada lado cierra la frase tras el silencio
+   configurado y envía el turno a traducir. Puedes minimizar la ventana
+   principal; el puente sigue activo.
+7. Si los subtítulos están activados, se abre una **ventana flotante de
+   subtítulos** con la última frase original y su traducción.
 
-- **En vivo**: conversación, ruta de audio, estadísticas, historial y subtítulos.
-- **Texto**: traducción T2TT con `/v1/translate` o `/v1/responses`, copia y
-  escucha del resultado.
-- **Archivos**: transcripción ASR, traducción S2ST de un audio y T2ST desde texto.
-- **Ajustes**: URL, API key opcional, timeout, idiomas, voces, pipeline,
-  subtítulos, VAD y dispositivos.
+Consejos:
+
+- Usa auriculares para evitar que la salida física vuelva a entrar por tu
+  micrófono.
+- Si empiezas a hablar mientras se reproduce la traducción de la persona
+  remota, la reproducción se interrumpe.
+- El umbral VAD se ajusta en **Ajustes** si tu micrófono es muy sensible o
+  capta demasiado ruido de fondo.
+
+### Nota sobre GNOME Wayland
+
+En GNOME Wayland el compositor decide qué ventana queda por encima de las
+demás y no existe una forma estándar de forzar «siempre encima» desde la app.
+La ventana flotante de subtítulos permanece abierta y se actualiza durante la
+llamada; si tu escritorio ofrece «Siempre encima» en el menú de la ventana,
+actívalo para mantenerla visible sobre la app de llamadas. En X11 funciona el
+comportamiento habitual del gestor de ventanas.
+
+## Interfaz
+
+- **Llamada**: estado del servicio y de la API, botón para iniciar o detener el
+  puente, guía de dispositivos virtuales, medidores de nivel y estado de los
+  lados A (tú) y B (persona remota), latencia de cada lado e historial de
+  turnos.
+- **Subtítulos**: vista grande de la última frase original y traducida, y
+  activador de la ventana flotante. Cerrar la ventana flotante la oculta y
+  desactiva el interruptor.
+- **Sistema**: información del servicio local, estado de los dispositivos
+  virtuales de PipeWire, comprobación de la API SeamlessM4T y lista de
+  micrófonos y salidas físicas detectados.
+- **Ajustes**: URL base, clave de API opcional, timeout, idiomas y voces,
+  ruta de traducción, dispositivos físicos, parámetros VAD y subtítulos. Los
+  cambios se guardan automáticamente; los de dispositivos y VAD se aplican al
+  reiniciar el puente.
+
+## Arquitectura
+
+```
+micrófono físico ──► VAD lado A ──► SeamlessM4T ──► WAV traducido
+                                                      │
+                                                      ▼
+                             sink virtual seamless_driver_mic_sink
+                                                      │ (remap-source)
+                                                      ▼
+                                      Seamless Driver Mic (llamada)
+
+app de llamadas ──► altavoz virtual Seamless Driver Call
+                              │ (monitor)
+                              ▼
+                    VAD lado B ──► SeamlessM4T ──► WAV traducido
+                                                      │
+                                                      ▼
+                                      auriculares / altavoz físico
+```
+
+Componentes:
+
+- `desktop.py`: app de escritorio GTK4 + libadwaita. Habla con el servicio
+  local por HTTP y muestra el estado, los medidores y los subtítulos.
+- `daemon.py`: servicio local sin interfaz que escucha **solo** en
+  `127.0.0.1:8766`. Es dueño del motor de audio, de los dispositivos virtuales
+  y de la API JSON local; al apagarse detiene el puente y descarga los módulos.
+- `audio_bridge.py`: motor de captura (`parec`), VAD por frames de 20 ms,
+  traducción en un hilo trabajador, reproducción (`paplay`) con cola por lado e
+  interrupción, y subtítulos asíncronos.
+- `virtual_audio.py`: crea y comprueba los módulos de PipeWire con `pactl`
+  (`module-null-sink` y `module-remap-source`) y enumera los dispositivos
+  físicos. Los nombres visibles usan espacios duros para que PipeWire conserve
+  `Seamless Driver Call` y `Seamless Driver Mic` al pasar los argumentos.
+- `seamless_driver.py`: cliente HTTP de SeamlessM4T, configuración, S2ST,
+  cascada ASR → T2TT → TTS, subtítulos y CLI.
+
+Los detalles de cada turno se conservan en el historial (texto original,
+traducción, latencia, ruta usada, avisos y errores). El puente se reinicia solo
+si PipeWire recrea o pierde dispositivos, y las operaciones sobre dispositivos
+virtuales están serializadas para evitar módulos duplicados.
 
 ## Configuración
 
@@ -92,59 +178,104 @@ defecto se toma de `SEAMLESS_M4T_URL` si existe; si no, es
 |---|---|---|
 | `base_url` | `http://127.0.0.1:8081` | URL base de la API SeamlessM4T |
 | `api_key` | vacío | clave opcional si hay un proxy delante |
-| `language_a` / `language_b` | `spa` / `eng` | idiomas de los lados A y B |
-| `speaker_a` / `speaker_b` | `0` / `1` | voces (0–199) del audio devuelto al lado contrario |
+| `language_a` / `language_b` | `spa` / `eng` | idiomas de los lados A (tú) y B (persona remota) |
+| `speaker_a` / `speaker_b` | `0` / `1` | voces (0–199) usadas al traducir hacia cada lado |
 | `pipeline` | `s2st` | `s2st` o `cascade` |
 | `fallback` | `true` | reintentar por cascada si falla S2ST |
-| `subtitles` | `true` | transcribir y traducir tras devolver el audio |
+| `subtitles` | `true` | transcribir y traducir texto tras cada turno |
 | `timeout_s` | `120` | timeout de las peticiones a SeamlessM4T |
-| `vad_threshold` | `0.018` | RMS mínimo para detectar voz |
-| `silence_ms` | `700` | silencio para cerrar una intervención |
+| `vad_threshold` | `0.018` | RMS mínimo para detectar tu voz (0,001–0,5) |
+| `remote_vad_threshold` | `0.012` | RMS mínimo para detectar la voz remota (0,001–0,5) |
+| `physical_mic` | vacío | nombre interno del micrófono físico (vacío = predeterminado) |
+| `physical_output` | vacío | nombre interno de la salida física (vacío = predeterminada) |
+| `silence_ms` | `700` | silencio para cerrar una frase (200–5000 ms) |
 | `min_utterance_ms` | `350` | duración mínima de voz válida |
-| `max_utterance_ms` | `12000` | duración máxima por turno |
-| `auto_turn` | `true` | alternar el turno tras cada respuesta |
-| `input_device` / `output_device` | vacío | `deviceId` del navegador |
+| `max_utterance_ms` | `12000` | duración máxima por turno antes de cortar |
+| `auto_turn` | `true` | alternar el turno tras cada respuesta (app web) |
+| `input_device` / `output_device` | vacío | `deviceId` del navegador (app web) |
 
-## Línea de comandos
+## API local del servicio
 
-El driver también funciona sin levantar la app:
+El servicio local escucha en `127.0.0.1:8766` y nunca se expone fuera del
+equipo. La app de escritorio usa estos endpoints JSON:
+
+| Método y ruta | Descripción |
+|---|---|
+| `GET /api/state` | estado completo: daemon, configuración, puente, dispositivos y virtuales |
+| `GET /api/config` | configuración actual |
+| `PUT /api/config` | valida, guarda y devuelve la configuración |
+| `GET /api/devices` | micrófonos y salidas físicas detectados |
+| `POST /api/devices/refresh` | recrea/comprueba dispositivos virtuales y actualiza la lista |
+| `GET /api/health` | comprueba `/health` del servidor SeamlessM4T configurado |
+| `POST /api/health` | prueba una URL/clave/timeout sin guardarlos |
+| `GET /api/version` | versión y estado básico del servicio |
+| `POST /api/bridge/start` | inicia el puente manos libres |
+| `POST /api/bridge/stop` | detiene el puente |
+| `POST /api/bridge/restart` | reinicia el puente |
+| `POST /api/turns/clear` | limpia el historial de turnos |
+
+Los errores se devuelven como `{"error": "...", "code": "..."}`. El puerto se
+puede cambiar con `--port` o con `SEAMLESS_DRIVER_DAEMON_PORT` (la app usa la
+misma variable).
+
+## Uso sin la app de escritorio
+
+### App web
+
+El proyecto conserva la app web original, útil para pruebas o para conversar
+entre dos lados en el mismo equipo:
+
+```sh
+python3 app.py
+```
+
+Abre <http://127.0.0.1:8765> en el navegador. Opciones útiles:
+
+```sh
+python3 app.py --no-browser
+python3 app.py --port 8765 --url http://127.0.0.1:8081
+python3 app.py --config ~/mi-config-seamless.json
+```
+
+La app web permite conversar con S2ST o cascada, alternar turnos, ver
+subtítulos asíncronos, traducir texto (T2TT por `/v1/translate` o
+`/v1/responses`), transcribir audios (ASR), traducir voz desde archivo (S2ST) y
+sintetizar voz (T2ST).
+
+### Línea de comandos
 
 ```sh
 python3 seamless_driver.py health
 python3 seamless_driver.py models
 python3 seamless_driver.py translate "Buenos días" --from spa --to eng
-python3 seamless_driver.py translate "Buenos días" --from spa --to eng --responses
 python3 seamless_driver.py asr turno.wav --lang spa
 python3 seamless_driver.py tts "Hola a todos" --lang spa --speaker 1 -o hola.wav
 python3 seamless_driver.py s2st turno.wav --from spa --to eng --speaker 1 -o traduccion.wav
 python3 seamless_driver.py config show
-python3 seamless_driver.py config set language_a=fra language_b=eng speaker_b=2 pipeline=cascade
+python3 seamless_driver.py config set language_a=fra language_b=eng pipeline=cascade
 ```
 
 Cualquier subcomando acepta `--url`, `--config` y `--timeout` antes del comando.
+El servicio local también se puede ejecutar a mano:
 
-## API local de la app
+```sh
+python3 daemon.py --port 8766 --config ~/.config/seamless-driver/config.json
+python3 daemon.py --teardown-audio   # descarga los dispositivos virtuales
+```
 
-La app escucha en `127.0.0.1:8765` y reenvía al servidor configurado:
+## Ruta de traducción
 
-| Método y ruta | Descripción |
-|---|---|
-| `GET /` y `GET /static/*` | interfaz web |
-| `GET /api/config` | configuración actual |
-| `PUT /api/config` | actualiza y valida claves de la configuración |
-| `GET /api/languages` | códigos y nombres de idiomas admitidos |
-| `GET /api/health` | comprueba `/health` de SeamlessM4T |
-| `POST /api/health` | prueba una URL/timeout/api_key sin guardarlos |
-| `POST /api/translate` | T2TT por `translate` o `responses` |
-| `POST /api/tts` | texto a voz (devuelve WAV) |
-| `POST /api/asr?language=spa` | transcripción de audio (cuerpo binario) |
-| `POST /api/s2st?source_lang=spa&target_lang=eng&speaker_id=1` | voz a voz (devuelve WAV) |
-| `POST /api/conversation/turn?direction=a2b` | turno de conversación (JSON con `audio_base64`) |
-| `POST /api/conversation/transcript?source_lang=spa&target_lang=eng` | subtítulos ASR + T2TT |
+- **S2ST directo** (por defecto): el audio capturado se envía a
+  `POST /v1/audio/translations` y el WAV traducido vuelve de inmediato. Es la
+  ruta recomendada para mantener baja la latencia.
+- **Cascada**: `POST /v1/audio/transcriptions` → `POST /v1/translate` →
+  `POST /v1/audio/speech`. Devuelve también el texto de origen y el traducido.
+- **Respaldo automático**: si S2ST falla y la casilla está activa, el turno se
+  reintenta por la cascada y se muestra un aviso en el historial.
 
-Los errores se devuelven como `{"error": "...", "code": "..."}`. La app no tiene
-autenticación: por defecto solo escucha en `127.0.0.1`. Si se expone con `--host`
-en otra interfaz, hazlo solo en una red de confianza.
+Los audios se capturan como PCM 16 bits, mono, 16 kHz y se envían como WAV. Las
+respuestas de voz del servidor también son WAV 16 kHz mono. Los subtítulos se
+generan en segundo plano con ASR + T2TT sin bloquear la reproducción.
 
 ## Pruebas
 
@@ -152,6 +283,8 @@ en otra interfaz, hazlo solo en una red de confianza.
 python3 -m unittest discover -s tests -v
 ```
 
-Las pruebas levantan un servidor SeamlessM4T falso local y cubren multipart,
-traducción, ASR/TTS/S2ST, fallback, subtítulos asíncronos, configuración y
-rutas de la app. No necesitan el servicio real ni conexión a red externa.
+Las pruebas cubren el cliente SeamlessM4T, la app web, el VAD y conversión de
+audio, la creación y limpieza de dispositivos virtuales (con `pactl`
+simulado), el puente con procesos simulados, la API del servicio local y la
+validación de la configuración. No necesitan el servidor real ni tocar el audio
+del sistema.

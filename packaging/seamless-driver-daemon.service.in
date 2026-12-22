@@ -1,0 +1,16 @@
+[Unit]
+Description=Seamless Driver - puente de voz local para llamadas
+Documentation=file://@APP_DIR@/README.md
+PartOf=graphical-session.target
+After=pipewire.service pipewire-pulse.service wireplumber.service graphical-session.target
+
+[Service]
+Type=simple
+ExecStart="@PYTHON@" "@APP_DIR@/daemon.py" --port @DAEMON_PORT@
+WorkingDirectory=@APP_DIR@
+Environment=PYTHONUNBUFFERED=1
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

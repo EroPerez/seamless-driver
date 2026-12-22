@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Desinstala Seamless Driver del usuario actual.
+set -euo pipefail
+
+PURGE=0
+for arg in "$@"; do
+  case "$arg" in
+    --purge) PURGE=1 ;;
+    -h|--help)
+      cat <<'EOF'
+Uso: ./uninstall.sh [--purge]
+
+Elimina la app, el servicio y los lanzadores instalados para el usuario.
+Detiene el puente y descarga los dispositivos virtuales de PipeWire.
+Con --purge también borra ~/.config/seamless-driver.
+EOF
+      exit 0
+      ;;
+    *) echo "Opción desconocida: $arg" >&2; exit 2 ;;
+  esac
+done
+
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
+BIN_DIR="$HOME/.local/bin"
+APP_DIR="$DATA_HOME/seamless-driver"
+ICON_FILE="$DATA_HOME/icons/hicolor/scalable/apps/io.github.seamlessdriver.App.svg"
+DESKTOP_FILE="$DATA_HOME/applications/seamless-driver.desktop"
+LAUNCHER="$BIN_DIR/seamless-driver"
+UNIT_FILE="$CONFIG_HOME/systemd/user/seamless-driver-daemon.service"
+
+if command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
+  if systemctl --user list-unit-files seamless-driver-daemon.service >/dev/null 2>&1; then
+    systemctl --user stop seamless-driver-daemon.service >/dev/null 2>&1 || true
+    systemctl --user disable seamless-driver-daemon.service >/dev/null 2>&1 || true
+  fi
+fi
+
+# Si la app arrancó el daemon sin systemd, se detiene con SIGTERM para que
+# cierre el puente y descargue sus módulos.
+PIDS=()
+if command -v pgrep >/dev/null 2>&1; then
+  while read -r pid; do
+    [[ -n "$pid" ]] || continue
+    PIDS+=("$pid")
+    kill -TERM "$pid" 2>/dev/null || true
+  done < <(pgrep -f "$APP_DIR/daemon.py" 2>/dev/null || true)
+fi
+if [[ ${#PIDS[@]} -gt 0 ]]; then
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    alive=0
+    for pid in "${PIDS[@]}"; do
+      if kill -0 "$pid" 2>/dev/null; then
+        alive=1
+        break
+      fi
+    done
+    [[ "$alive" -eq 0 ]] && break
+    sleep 0.2
+  done
+fi
+
+if [[ -f "$APP_DIR/daemon.py" ]]; then
+  python3 "$APP_DIR/daemon.py" --teardown-audio >/dev/null 2>&1 || true
+fi
+
+rm -f "$LAUNCHER" "$DESKTOP_FILE" "$ICON_FILE" "$UNIT_FILE"
+rm -rf "$APP_DIR" "$STATE_HOME/seamless-driver"
+
+if command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
+  systemctl --user daemon-reload >/dev/null 2>&1 || true
+fi
+if command -v update-desktop-database >/dev/null 2>&1; then
+  update-desktop-database "$DATA_HOME/applications" >/dev/null 2>&1 || true
+fi
+
+if [[ "$PURGE" -eq 1 ]]; then
+  rm -rf "$CONFIG_HOME/seamless-driver"
+  echo "Configuración y preferencias eliminadas."
+else
+  echo "Se conservó la configuración en $CONFIG_HOME/seamless-driver (usa --purge para borrarla)."
+fi
+echo "Seamless Driver desinstalado."
