@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Seamless Driver · puente de voz</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%2315231e'/%3E%3Ccircle cx='10' cy='16' r='8' fill='%23b23a2b'/%3E%3Ccircle cx='22' cy='16' r='8' fill='%230c6a60' stroke='%2315231e' stroke-width='2'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <svg class="icon-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-mic" viewBox="0 0 24 24">
+      <rect x="9" y="3" width="6" height="11" rx="3"></rect>
+      <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7"></path>
+    </symbol>
+    <symbol id="i-swap" viewBox="0 0 24 24">
+      <path d="M4 8h14M15 5l3 3-3 3M20 16H6M9 13l-3 3 3 3"></path>
+    </symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24">
+      <path d="M5 12h14M14 7l5 5-5 5"></path>
+    </symbol>
+    <symbol id="i-play" viewBox="0 0 24 24">
+      <path d="M8 5.5v13l10-6.5-10-6.5Z"></path>
+    </symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24">
+      <rect x="6" y="6" width="12" height="12" rx="2"></rect>
+    </symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24">
+      <rect x="8" y="8" width="11" height="12" rx="2"></rect>
+      <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path>
+    </symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24">
+      <path d="M12 16V4M7.5 8.5 12 4l4.5 4.5M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"></path>
+    </symbol>
+    <symbol id="i-check" viewBox="0 0 24 24">
+      <path d="m5 12.5 4.5 4.5L19 7.5"></path>
+    </symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24">
+      <path d="M20 11a8 8 0 0 0-14.6-4M4 4v4h4M4 13a8 8 0 0 0 14.6 4M20 20v-4h-4"></path>
+    </symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24">
+      <path d="M4 10v4h3l4 3V7L7 10H4ZM15 9.5a4 4 0 0 1 0 5M17.5 7a7.5 7.5 0 0 1 0 10"></path>
+    </symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24">
+      <path d="M4 7h16M9 7V4h6v3M6.5 7l.8 12h9.4l.8-12M10 11v5M14 11v5"></path>
+    </symbol>
+    <symbol id="i-send" viewBox="0 0 24 24">
+      <path d="M4 12 20 4l-5 16-3.5-6.5L4 12ZM11.5 13.5 20 4"></path>
+    </symbol>
+    <symbol id="i-wave" viewBox="0 0 24 24">
+      <path d="M3 12h2M7 8v8M11 4v16M15 7v10M19 10v4M21 12h1"></path>
+    </symbol>
+  </svg>
+
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <span></span><span></span>
+        </span>
+        <div>
+          <div class="brand-name">Seamless Driver</div>
+          <div class="brand-sub">puente de voz local</div>
+        </div>
+      </div>
+
+      <nav class="tabs" role="tablist" aria-label="Secciones de la app">
+        <button class="tab is-active" id="tab-live" role="tab" aria-selected="true" aria-controls="panel-live" data-tab="live" type="button">En vivo</button>
+        <button class="tab" id="tab-text" role="tab" aria-selected="false" aria-controls="panel-text" data-tab="text" type="button">Texto</button>
+        <button class="tab" id="tab-voice" role="tab" aria-selected="false" aria-controls="panel-voice" data-tab="voice" type="button">Archivos</button>
+        <button class="tab" id="tab-settings" role="tab" aria-selected="false" aria-controls="panel-settings" data-tab="settings" type="button">Ajustes</button>
+      </nav>
+
+      <button class="conn-pill" id="connStatus" type="button" data-state="checking" title="Probar conexión con SeamlessM4T">
+        <span class="conn-dot" aria-hidden="true"></span>
+        <span id="connText">Comprobando…</span>
+      </button>
+    </header>
+
+    <main class="main">
+      <!-- ------------------------------------------------------------ EN VIVO -->
+      <section class="panel is-active" id="panel-live" role="tabpanel" aria-labelledby="tab-live">
+        <div class="live-head">
+          <div class="lang-pair" aria-label="Idiomas de la conversación">
+            <label class="lang-field lang-a">
+              <span>Lado A</span>
+              <input id="langA" list="lang-list" autocomplete="off" spellcheck="false" aria-label="Idioma del lado A">
+            </label>
+            <button class="icon-btn swap-btn" id="swapLangs" type="button" title="Intercambiar idiomas y voces" aria-label="Intercambiar idiomas">
+              <svg class="icon"><use href="#i-swap"></use></svg>
+            </button>
+            <label class="lang-field lang-b">
+              <span>Lado B</span>
+              <input id="langB" list="lang-list" autocomplete="off" spellcheck="false" aria-label="Idioma del lado B">
+            </label>
+          </div>
+
+          <div class="live-options">
+            <div class="segmented" role="group" aria-label="Modo de captura">
+              <button type="button" class="seg-btn is-active" id="modeHands" data-mode="hands-free">Manos libres</button>
+              <button type="button" class="seg-btn" id="modePtt" data-mode="ptt">Pulsar para hablar</button>
+            </div>
+            <label class="toggle-inline" title="Tras cada turno pasa el turno al otro lado">
+              <input type="checkbox" id="autoTurnToggle">
+              <span class="toggle-track" aria-hidden="true"></span>
+              <span>Alternar turno</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="deck">
+          <div class="deck-stage">
+            <button class="speaker-pad pad-a" id="padA" type="button" aria-label="Lado A: hablar">
+              <span class="pad-top">
+                <span class="pad-side">A</span>
+                <span class="pad-lang" id="padLangA">spa</span>
+              </span>
+              <span class="mic-orbit" aria-hidden="true">
+                <span class="orbit-ring"></span>
+                <span class="mic-disc">
+                  <svg class="icon"><use href="#i-mic"></use></svg>
+                </span>
+              </span>
+              <span class="pad-name" id="padNameA">Español</span>
+              <span class="pad-hint" id="padHintA">En espera</span>
+            </button>
+
+            <div class="deck-center">
+              <div class="turn-chip" id="turnStatus" role="status" aria-live="polite">Listo para empezar</div>
+              <div class="turn-route" id="turnRoute" aria-hidden="true">
+                <span>spa</span>
+                <svg class="icon"><use href="#i-arrow"></use></svg>
+                <span>eng</span>
+              </div>
+              <button class="primary-btn session-btn" id="sessionBtn" type="button">
+                <svg class="icon"><use href="#i-mic"></use></svg>
+                <span id="sessionBtnText">Iniciar conversación</span>
+              </button>
+              <p class="deck-caption" id="deckCaption">Pulsa iniciar, permite el micrófono y habla cuando tu lado esté activo.</p>
+            </div>
+
+            <button class="speaker-pad pad-b" id="padB" type="button" aria-label="Lado B: hablar">
+              <span class="pad-top">
+                <span class="pad-side">B</span>
+                <span class="pad-lang" id="padLangB">eng</span>
+              </span>
+              <span class="mic-orbit" aria-hidden="true">
+                <span class="orbit-ring"></span>
+                <span class="mic-disc">
+                  <svg class="icon"><use href="#i-mic"></use></svg>
+                </span>
+              </span>
+              <span class="pad-name" id="padNameB">Inglés</span>
+              <span class="pad-hint" id="padHintB">En espera</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="live-lower">
+          <section class="transcript-panel" aria-labelledby="turnsTitle">
+            <div class="section-head">
+              <h2 id="turnsTitle">Conversación</h2>
+              <button class="text-btn" id="clearHistory" type="button">
+                <svg class="icon"><use href="#i-trash"></use></svg>
+                Limpiar
+              </button>
+            </div>
+            <div class="empty-state" id="emptyTurns">
+              <svg class="icon empty-icon"><use href="#i-wave"></use></svg>
+              <p><strong>La conversación aparecerá aquí.</strong></p>
+              <p>Un lado habla, el otro escucha la voz traducida. Si activas los subtítulos, verás también el texto de cada turno.</p>
+            </div>
+            <ol class="turns" id="turns" aria-live="polite"></ol>
+          </section>
+
+          <aside class="route-panel" aria-labelledby="routeTitle">
+            <div class="section-head">
+              <h2 id="routeTitle">Ruta de audio</h2>
+              <button class="text-btn" id="openAudioSettings" type="button">Dispositivos</button>
+            </div>
+            <ol class="route-list">
+              <li class="route-node" id="routeMic" data-state="idle">
+                <span class="route-num">1</span>
+                <div><strong>Micrófono</strong><small id="routeMicText">sin permiso</small></div>
+              </li>
+              <li class="route-node" id="routeVad" data-state="idle">
+                <span class="route-num">2</span>
+                <div><strong>Captura y VAD</strong><small id="routeVadText">en espera</small></div>
+              </li>
+              <li class="route-node" id="routeS2st" data-state="idle">
+                <span class="route-num">3</span>
+                <div><strong>Traducción S2ST</strong><small id="routeS2stText">/v1/audio/translations</small></div>
+              </li>
+              <li class="route-node" id="routeSpk" data-state="idle">
+                <span class="route-num">4</span>
+                <div><strong>Altavoz</strong><small id="routeSpkText">salida del sistema</small></div>
+              </li>
+            </ol>
+            <dl class="route-stats">
+              <div><dt>Turnos</dt><dd id="statTurns">0</dd></div>
+              <div><dt>Última latencia</dt><dd id="statLatency">—</dd></div>
+              <div><dt>Modo</dt><dd id="statPipeline">S2ST</dd></div>
+            </dl>
+            <p class="route-endpoint" id="routeEndpoint" title="URL configurada">http://127.0.0.1:8081</p>
+          </aside>
+        </div>
+      </section>
+
+      <!-- -------------------------------------------------------------- TEXTO -->
+      <section class="panel" id="panel-text" role="tabpanel" aria-labelledby="tab-text" hidden>
+        <div class="panel-heading">
+          <div>
+            <h1>Traducción de texto</h1>
+            <p>Prueba T2TT con el endpoint simple o con el formato OpenAI Responses.</p>
+          </div>
+          <div class="segmented" role="group" aria-label="Endpoint de traducción">
+            <button type="button" class="seg-btn is-active" data-endpoint="translate">/v1/translate</button>
+            <button type="button" class="seg-btn" data-endpoint="responses">/v1/responses</button>
+          </div>
+        </div>
+
+        <div class="workbench">
+          <div class="workbench-pane">
+            <div class="pane-bar">
+              <label class="compact-field">
+                <span>Origen</span>
+                <input id="textLangFrom" list="lang-list" autocomplete="off" spellcheck="false">
+              </label>
+              <button class="icon-btn" id="textSwap" type="button" title="Intercambiar idiomas" aria-label="Intercambiar idiomas de texto">
+                <svg class="icon"><use href="#i-swap"></use></svg>
+              </button>
+              <label class="compact-field">
+                <span>Destino</span>
+                <input id="textLangTo" list="lang-list" autocomplete="off" spellcheck="false">
+              </label>
+            </div>
+            <textarea id="textInput" rows="9" placeholder="Escribe aquí el texto que quieres traducir…" aria-label="Texto original"></textarea>
+            <div class="pane-foot">
+              <span class="char-count" id="textCount">0 caracteres</span>
+              <button class="primary-btn" id="translateBtn" type="button">
+                <svg class="icon"><use href="#i-send"></use></svg>
+                <span>Traducir</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="workbench-pane result-pane">
+            <div class="pane-bar pane-bar-result">
+              <span class="result-label">Traducción</span>
+              <span class="latency-tag" id="translateLatency" hidden></span>
+            </div>
+            <output class="translation-output" id="textOutput" aria-live="polite">La traducción aparecerá aquí.</output>
+            <div class="pane-foot">
+              <div class="tts-inline">
+                <label>Voz <input id="textSpeaker" type="number" min="0" max="199" value="1" aria-label="Voz para sintetizar"></label>
+                <button class="ghost-btn" id="speakBtn" type="button" disabled>
+                  <svg class="icon"><use href="#i-volume"></use></svg>
+                  <span>Escuchar</span>
+                </button>
+              </div>
+              <button class="ghost-btn" id="copyBtn" type="button" disabled>
+                <svg class="icon"><use href="#i-copy"></use></svg>
+                <span>Copiar</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ----------------------------------------------------------- ARCHIVOS -->
+      <section class="panel" id="panel-voice" role="tabpanel" aria-labelledby="tab-voice" hidden>
+        <div class="panel-heading">
+          <div>
+            <h1>Archivos y voz</h1>
+            <p>Usa un audio existente con ASR o S2ST, o genera voz desde texto con T2ST.</p>
+          </div>
+        </div>
+
+        <div class="voice-grid">
+          <section class="tool-block">
+            <h2>Audio → texto / audio</h2>
+            <label class="dropzone" id="dropzone" for="audioFile">
+              <input id="audioFile" type="file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.flac,.webm" hidden>
+              <svg class="icon"><use href="#i-upload"></use></svg>
+              <span class="drop-title" id="dropTitle">Elige un audio o arrástralo aquí</span>
+              <span class="drop-sub">WAV, MP3, M4A, OGG, FLAC o WebM</span>
+            </label>
+            <audio class="file-preview" id="filePreview" controls hidden></audio>
+
+            <div class="field-row three">
+              <label class="field">
+                <span>Idioma origen</span>
+                <input id="voiceSource" list="lang-list" autocomplete="off" spellcheck="false">
+              </label>
+              <label class="field">
+                <span>Idioma destino</span>
+                <input id="voiceTarget" list="lang-list" autocomplete="off" spellcheck="false">
+              </label>
+              <label class="field">
+                <span>Voz destino</span>
+                <input id="voiceSpeaker" type="number" min="0" max="199" value="1">
+              </label>
+            </div>
+
+            <div class="button-row">
+              <button class="primary-btn" id="asrBtn" type="button" disabled>
+                <svg class="icon"><use href="#i-wave"></use></svg>
+                <span>Transcribir</span>
+              </button>
+              <button class="primary-btn alt" id="s2stBtn" type="button" disabled>
+                <svg class="icon"><use href="#i-arrow"></use></svg>
+                <span>Traducir voz (S2ST)</span>
+              </button>
+            </div>
+
+            <div class="tool-result" id="voiceResult" hidden>
+              <span class="result-label" id="voiceResultLabel">Resultado</span>
+              <p id="voiceResultText"></p>
+              <audio id="voiceResultAudio" controls hidden></audio>
+            </div>
+          </section>
+
+          <section class="tool-block">
+            <h2>Texto → voz</h2>
+            <label class="field">
+              <span>Texto a sintetizar</span>
+              <textarea id="ttsText" rows="6" placeholder="Escribe una frase para escucharla con la voz del modelo…"></textarea>
+            </label>
+            <div class="field-row">
+              <label class="field">
+                <span>Idioma</span>
+                <input id="ttsLang" list="lang-list" autocomplete="off" spellcheck="false">
+              </label>
+              <label class="field">
+                <span>Voz (0–199)</span>
+                <input id="ttsSpeaker" type="number" min="0" max="199" value="0">
+              </label>
+            </div>
+            <div class="button-row">
+              <button class="primary-btn" id="ttsBtn" type="button">
+                <svg class="icon"><use href="#i-volume"></use></svg>
+                <span>Generar voz</span>
+              </button>
+            </div>
+            <audio class="tool-audio" id="ttsAudio" controls hidden></audio>
+            <p class="tool-status" id="ttsStatus" aria-live="polite"></p>
+          </section>
+        </div>
+      </section>
+
+      <!-- ------------------------------------------------------------ AJUSTES -->
+      <section class="panel" id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
+        <div class="panel-heading">
+          <div>
+            <h1>Ajustes del driver</h1>
+            <p>La configuración se guarda en el equipo y la usan la app y la CLI.</p>
+          </div>
+        </div>
+
+        <form id="settingsForm" class="settings-form" novalidate>
+          <section class="settings-group">
+            <div class="group-head">
+              <h2>Conexión</h2>
+              <p>Servidor SeamlessM4T que actúa como motor de traducción.</p>
+            </div>
+            <div class="settings-fields">
+              <label class="field wide">
+                <span>URL base</span>
+                <input id="setBaseUrl" type="url" placeholder="http://127.0.0.1:8081" spellcheck="false">
+              </label>
+              <label class="field">
+                <span>Timeout (s)</span>
+                <input id="setTimeout" type="number" min="5" max="600" step="1">
+              </label>
+              <label class="field">
+                <span>API key opcional</span>
+                <input id="setApiKey" type="password" autocomplete="off" placeholder="solo si hay proxy con clave">
+              </label>
+              <div class="wide health-box">
+                <button class="ghost-btn" id="testConnBtn" type="button">
+                  <svg class="icon"><use href="#i-refresh"></use></svg>
+                  <span>Probar conexión</span>
+                </button>
+                <div class="health-detail" id="healthDetail">Sin comprobar todavía.</div>
+              </div>
+            </div>
+          </section>
+
+          <section class="settings-group">
+            <div class="group-head">
+              <h2>Conversación</h2>
+              <p>Idiomas, voces y forma de resolver cada turno.</p>
+            </div>
+            <div class="settings-fields four">
+              <label class="field">
+                <span>Idioma A</span>
+                <input id="setLangA" list="lang-list" autocomplete="off" spellcheck="false">
+              </label>
+              <label class="field">
+                <span>Idioma B</span>
+                <input id="setLangB" list="lang-list" autocomplete="off" spellcheck="false">
+              </label>
+              <label class="field">
+                <span>Voz A</span>
+                <input id="setSpeakerA" type="number" min="0" max="199">
+              </label>
+              <label class="field">
+                <span>Voz B</span>
+                <input id="setSpeakerB" type="number" min="0" max="199">
+              </label>
+              <label class="field wide">
+                <span>Ruta de traducción</span>
+                <select id="setPipeline">
+                  <option value="s2st">S2ST directo · /v1/audio/translations</option>
+                  <option value="cascade">Cascada · ASR → T2TT → TTS</option>
+                </select>
+              </label>
+            </div>
+            <div class="check-grid">
+              <label class="check-row">
+                <input id="setFallback" type="checkbox">
+                <span class="toggle-track" aria-hidden="true"></span>
+                <span><strong>Respaldo automático</strong><small>Si falla S2ST, intenta ASR → T2TT → TTS.</small></span>
+              </label>
+              <label class="check-row">
+                <input id="setSubtitles" type="checkbox">
+                <span class="toggle-track" aria-hidden="true"></span>
+                <span><strong>Subtítulos</strong><small>Transcribe y traduce el texto tras devolver el audio.</small></span>
+              </label>
+              <label class="check-row">
+                <input id="setAutoTurn" type="checkbox">
+                <span class="toggle-track" aria-hidden="true"></span>
+                <span><strong>Alternar turno</strong><small>Después de cada respuesta pasa el turno al otro lado.</small></span>
+              </label>
+            </div>
+          </section>
+
+          <section class="settings-group">
+            <div class="group-head">
+              <h2>Captura y audio</h2>
+              <p>Sensibilidad del detector de voz y dispositivos del navegador.</p>
+            </div>
+            <div class="settings-fields four">
+              <label class="field range-field wide">
+                <span>Sensibilidad VAD <output id="vadValue">0.018</output></span>
+                <input id="setVadThreshold" type="range" min="0.005" max="0.08" step="0.001">
+                <small>Más bajo detecta voces suaves; súbelo si el ruido dispara turnos.</small>
+              </label>
+              <label class="field">
+                <span>Silencio para cerrar (ms)</span>
+                <input id="setSilenceMs" type="number" min="200" max="5000" step="50">
+              </label>
+              <label class="field">
+                <span>Mínimo de voz (ms)</span>
+                <input id="setMinUtterance" type="number" min="100" max="3000" step="50">
+              </label>
+              <label class="field">
+                <span>Máximo por turno (ms)</span>
+                <input id="setMaxUtterance" type="number" min="1000" max="30000" step="500">
+              </label>
+              <div class="field"></div>
+              <label class="field">
+                <span>Micrófono</span>
+                <select id="setInputDevice"><option value="">Sistema / predeterminado</option></select>
+              </label>
+              <label class="field">
+                <span>Salida</span>
+                <select id="setOutputDevice"><option value="">Sistema / predeterminado</option></select>
+              </label>
+              <div class="field device-refresh">
+                <button class="ghost-btn" id="refreshDevices" type="button">
+                  <svg class="icon"><use href="#i-refresh"></use></svg>
+                  <span>Actualizar dispositivos</span>
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <div class="settings-actions">
+            <span class="save-status" id="saveStatus" aria-live="polite"></span>
+            <button class="primary-btn" id="saveSettings" type="submit">
+              <svg class="icon"><use href="#i-check"></use></svg>
+              <span>Guardar ajustes</span>
+            </button>
+          </div>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <datalist id="lang-list"></datalist>
+  <div class="toast" id="toast" role="alert" aria-live="assertive" hidden></div>
+  <audio id="player" preload="auto" hidden></audio>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
