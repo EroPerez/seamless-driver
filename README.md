@@ -3,7 +3,8 @@
 Aplicación de escritorio para **Linux** que convierte tu equipo en un puente de
 voz manos libres para llamadas remotas. Crea dispositivos virtuales de audio en
 PipeWire/PulseAudio y traduce en ambos sentidos la conversación entre tú y la
-persona remota usando el servidor **SeamlessM4T** configurado.
+persona remota con **Whisper base + Opus-MT + Piper**, instalados en el equipo.
+**SeamlessM4T** sigue disponible como ruta seleccionable y respaldo.
 
 - **Interfaz nativa** GTK4 + libadwaita, en español.
 - **Micrófono virtual** `Seamless Driver Mic`: la app de llamadas recibe aquí tu
@@ -16,21 +17,25 @@ persona remota usando el servidor **SeamlessM4T** configurado.
 - Funciona con Zoom, Google Meet, Discord, navegadores y cualquier app que
   permita elegir micrófono y altavoz del sistema.
 
-La app solo se conecta con el servidor SeamlessM4T indicado en **Ajustes**
-(por defecto `http://127.0.0.1:8081`), salvo para comprobar la salud de la API.
+El modo rápido funciona sin conexión para **español ↔ inglés**. Con respaldo
+activo, un error local o un idioma no cubierto envía el turno al servidor
+SeamlessM4T indicado en **Ajustes** (por defecto `http://127.0.0.1:8081`).
+La app también comprueba su estado. Durante la instalación se descargan
+dependencias desde PyPI y modelos desde Hugging Face y Tatoeba.
 
 ## Requisitos
 
 - Linux con PipeWire (probado en Fedora 45 Workstation con GNOME/Wayland) y
   `pactl`, `parec`, `paplay` del paquete `pulseaudio-utils`.
 - Python 3 con `python3-gobject`, GTK4 y libadwaita.
-- Un servidor SeamlessM4T accesible (por ejemplo en `http://127.0.0.1:8081`).
+- Python 3.12 con `venv` para el motor local (también se admiten 3.11/3.13).
+- Un servidor SeamlessM4T accesible para las rutas remotas y el respaldo.
 
 En Fedora:
 
 ```sh
 sudo dnf install pipewire pipewire-pulseaudio pulseaudio-utils \
-  python3-gobject gtk4 libadwaita
+  python3-gobject gtk4 libadwaita python3.12
 ```
 
 ## Instalación
@@ -41,11 +46,32 @@ Desde este directorio, sin necesidad de root:
 ./install.sh
 ```
 
-El instalador copia la app, el icono y el lanzador para el usuario actual:
+El instalador copia la app, el icono y el lanzador para el usuario actual.
+Crea un entorno Python privado e instala Whisper base INT8, Opus-MT es↔en
+INT8 y las voces Piper `es_ES-sharvard-medium` y `en_US-lessac-medium`.
+Los modelos ocupan aproximadamente **440 MiB**, más las dependencias.
+Las descargas usan revisiones fijas y verificación SHA-256; los modelos
+Opus se convierten localmente a CTranslate2. Las licencias y fichas de los
+modelos se conservan junto a ellos.
+
+Para reutilizar una copia compatible de los modelos:
+
+```sh
+./install.sh --models-source /ruta/a/modelos
+```
+
+La app conserva una copia propia; no depende del directorio de origen.
+`SEAMLESS_DRIVER_LOCAL_PYTHON` permite elegir el intérprete para crear el
+entorno. `--skip-local` omite su instalación explícitamente. Un fallo de
+instalación del motor local devuelve un error; repite el comando para repararlo.
+Las actualizaciones conservan tus ajustes: para activar el modo rápido en una
+configuración anterior, selecciona **Rápido local** en Ajustes.
 
 | Ruta | Contenido |
 |---|---|
 | `~/.local/share/seamless-driver/` | código de la app, `daemon.py` y recursos |
+| `~/.local/share/seamless-driver/venv/` | dependencias privadas de inferencia |
+| `~/.local/share/seamless-driver/models/` | modelos, licencias y manifiesto |
 | `~/.local/bin/seamless-driver` | lanzador de la app de escritorio |
 | `~/.local/share/applications/seamless-driver.desktop` | entrada en el menú de aplicaciones |
 | `~/.local/share/icons/hicolor/scalable/apps/io.github.seamlessdriver.App.svg` | icono |
@@ -71,7 +97,8 @@ PipeWire y elimina los archivos instalados.
 1. Abre **Seamless Driver** desde el menú de aplicaciones o ejecutando
    `~/.local/bin/seamless-driver`. La app arranca el servicio local si hace falta.
 2. En la pestaña **Llamada**, comprueba que la píldora de estado indica
-   `Listo` y que la API SeamlessM4T aparece conectada.
+   `Listo`. En **Sistema** puedes comprobar los modelos locales; la API
+   SeamlessM4T solo es necesaria para las rutas remotas y el respaldo.
 3. Pulsa **Iniciar puente**. Se crean los dispositivos virtuales:
    - **Micrófono**: `Seamless Driver Mic`
    - **Altavoz / salida**: `Seamless Driver Call`
@@ -128,7 +155,7 @@ comportamiento habitual del gestor de ventanas.
 ## Arquitectura
 
 ```
-micrófono físico ──► VAD lado A ──► SeamlessM4T ──► WAV traducido
+micrófono físico ──► VAD lado A ──► motor elegido ──► WAV traducido
                                                       │
                                                       ▼
                              sink virtual seamless_driver_mic_sink
@@ -139,7 +166,7 @@ micrófono físico ──► VAD lado A ──► SeamlessM4T ──► WAV trad
 app de llamadas ──► altavoz virtual Seamless Driver Call
                               │ (monitor)
                               ▼
-                    VAD lado B ──► SeamlessM4T ──► WAV traducido
+                    VAD lado B ──► motor elegido ──► WAV traducido
                                                       │
                                                       ▼
                                       auriculares / altavoz físico
@@ -161,6 +188,9 @@ Componentes:
   `Seamless Driver Call` y `Seamless Driver Mic` al pasar los argumentos.
 - `seamless_driver.py`: cliente HTTP de SeamlessM4T, configuración, S2ST,
   cascada ASR → T2TT → TTS, subtítulos y CLI.
+- `local_pipeline.py` y `local_worker.py`: proceso persistente con Whisper,
+  Opus-MT y Piper; conserva los modelos en memoria entre turnos.
+- `install_local_models.py`: copia o descarga y verifica el perfil local.
 
 Los detalles de cada turno se conservan en el historial (texto original,
 traducción, latencia, ruta usada, avisos y errores). El puente se reinicia solo
@@ -180,8 +210,11 @@ defecto se toma de `SEAMLESS_M4T_URL` si existe; si no, es
 | `api_key` | vacío | clave opcional si hay un proxy delante |
 | `language_a` / `language_b` | `spa` / `eng` | idiomas de los lados A (tú) y B (persona remota) |
 | `speaker_a` / `speaker_b` | `0` / `1` | voces (0–199) usadas al traducir hacia cada lado |
-| `pipeline` | `s2st` | `s2st` o `cascade` |
-| `fallback` | `true` | reintentar por cascada si falla S2ST |
+| `pipeline` | `local` | `local`, `s2st` o `cascade` |
+| `streaming` | `true` | puente de escritorio por fragmentos con salida PCM persistente |
+| `stream_chunk_ms` | `4000` | máximo por fragmento continuo (1500–10000 ms) |
+| `stream_silence_ms` | `400` | pausa que cierra un fragmento (200–1000 ms) |
+| `fallback` | `true` | local → SeamlessM4T S2ST → cascada cuando hay un fallo |
 | `subtitles` | `true` | transcribir y traducir texto tras cada turno |
 | `timeout_s` | `120` | timeout de las peticiones a SeamlessM4T |
 | `vad_threshold` | `0.018` | RMS mínimo para detectar tu voz (0,001–0,5) |
@@ -237,7 +270,7 @@ python3 app.py --port 8765 --url http://127.0.0.1:8081
 python3 app.py --config ~/mi-config-seamless.json
 ```
 
-La app web permite conversar con S2ST o cascada, alternar turnos, ver
+La app web permite conversar en local, con S2ST o cascada, alternar turnos, ver
 subtítulos asíncronos, traducir texto (T2TT por `/v1/translate` o
 `/v1/responses`), transcribir audios (ASR), traducir voz desde archivo (S2ST) y
 sintetizar voz (T2ST).
@@ -265,17 +298,71 @@ python3 daemon.py --teardown-audio   # descarga los dispositivos virtuales
 
 ## Ruta de traducción
 
-- **S2ST directo** (por defecto): el audio capturado se envía a
-  `POST /v1/audio/translations` y el WAV traducido vuelve de inmediato. Es la
-  ruta recomendada para mantener baja la latencia.
+- **Rápido local** (por defecto): Whisper base transcribe, Opus-MT traduce
+  español ↔ inglés y Piper sintetiza la voz. Devuelve también ambos textos,
+  sin peticiones remotas. Piper usa una voz fija por idioma; los números de
+  voz solo se aplican a SeamlessM4T. La primera frase incluye la carga de modelos.
+- **S2ST directo**: el audio capturado se envía a
+  `POST /v1/audio/translations` del servidor SeamlessM4T.
 - **Cascada**: `POST /v1/audio/transcriptions` → `POST /v1/translate` →
   `POST /v1/audio/speech`. Devuelve también el texto de origen y el traducido.
-- **Respaldo automático**: si S2ST falla y la casilla está activa, el turno se
-  reintenta por la cascada y se muestra un aviso en el historial.
+- **Respaldo automático**: si la ruta local falla o no cubre los idiomas,
+  reintenta con SeamlessM4T S2ST y después con cascada si hace falta.
+  Si está desactivado, se devuelve el error sin enviar el audio al servidor.
+  El historial indica la ruta realmente utilizada y los avisos.
 
 Los audios se capturan como PCM 16 bits, mono, 16 kHz y se envían como WAV. Las
-respuestas de voz del servidor también son WAV 16 kHz mono. Los subtítulos se
-generan en segundo plano con ASR + T2TT sin bloquear la reproducción.
+respuestas de Piper son WAV mono a la frecuencia de su voz. Los subtítulos
+locales vienen con la traducción; en S2ST se generan en segundo plano con
+ASR + T2TT sin bloquear la reproducción.
+
+## Streaming en el puente de escritorio
+
+En **Ajustes → Puente de audio y detección de voz** está activada la traducción
+por fragmentos. Se envía audio tras 400 ms de pausa o, si la voz continúa,
+cada 4 segundos como máximo. Captura, inferencia y reproducción se solapan.
+Los cambios requieren reiniciar el puente. Desactivar esta opción restaura
+los límites de frase tradicionales.
+
+- **Local:** precarga los modelos al iniciar; Piper entrega cada oración en
+  cuanto está sintetizada mediante eventos de audio del proceso local.
+- **SeamlessM4T S2ST y cascada:** procesan los mismos fragmentos. La API actual
+  devuelve un WAV completo por petición: esto es streaming por fragmentos en
+  el cliente, no inferencia de voz streaming nativa del servidor.
+- **Salida:** `pacat` mantiene una conexión PCM por lado, sin escribir archivos
+  temporales; reinicia la conexión si cambia la frecuencia de voz o se interrumpe.
+- **Interrupciones:** al empezar a hablar se corta la traducción remota que
+  estaba sonando y se descartan sus resultados pendientes anteriores. Una petición
+  HTTP ya enviada puede terminar en el servidor, pero su respuesta no se reproduce.
+- **Respaldo:** si Piper ya emitió audio, un error posterior no reenvía toda la
+  intervención a SeamlessM4T, evitando repetir lo que ya se escuchó.
+- **Saturación:** las colas están limitadas (4 fragmentos de inferencia y 8 de
+  salida). Si el motor no sigue el ritmo, se omiten fragmentos con aviso en lugar
+  de acumular retraso indefinido.
+
+El historial indica el tiempo desde el cierre del fragmento hasta el primer
+audio **encolado**; no mide el instante físicamente audible ni incluye la
+captura o el silencio anterior. Whisper sigue reconociendo fragmentos completos,
+sin hipótesis parciales revisables. El corte máximo puede dividir palabras o
+perder contexto: aumenta su duración si prima la calidad, especialmente con
+SeamlessM4T. La app web conserva su flujo por turnos.
+
+## Voz personalizada (XTTS v2, opcional)
+
+Con `./install.sh --with-xtts` se instala XTTS v2 en un entorno independiente
+(`venv-xtts`). En **Ajustes → Puente de audio** activa «Usar mi voz al traducir
+hacia la llamada» y elige un WAV PCM 16 bits mono de 3 a 60 segundos. Solo se
+aplica a lo que escucha la persona remota; si XTTS falla antes de emitir audio,
+el turno continúa con la voz normal.
+
+La referencia se procesa localmente y no se envía a ningún servidor. La voz es
+una aproximación a tu timbre, no una copia exacta de tu entonación. XTTS usa la
+licencia de Coqui incluida en sus pesos; revísala antes de un uso comercial.
+
+> En este equipo, sin GPU compatible con PyTorch, una frase corta tardó unos
+> 11 s hasta el primer fragmento en CPU. Es funcional, pero demasiado lento para
+> una llamada en tiempo real; con GPU o una frase más larga conviene medir antes
+> de activarlo. El modo rápido de Piper no usa XTTS.
 
 ## Pruebas
 

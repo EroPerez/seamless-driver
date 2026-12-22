@@ -24,6 +24,12 @@
   const LANGUAGE_NAMES = Object.fromEntries(LANGUAGES);
   const LANG_RE = /^[a-zA-Z][a-zA-Z0-9_-]{1,11}$/;
 
+  function pipelineTag(value) {
+    if (value === "local") return "Local";
+    if (value === "cascade") return "Cascada";
+    return "S2ST";
+  }
+
   const FALLBACK_CONFIG = {
     base_url: "http://127.0.0.1:8081",
     api_key: "",
@@ -31,7 +37,7 @@
     language_b: "eng",
     speaker_a: 0,
     speaker_b: 1,
-    pipeline: "s2st",
+    pipeline: "local",
     fallback: true,
     subtitles: true,
     timeout_s: 120,
@@ -236,11 +242,25 @@
     setSelectValue("setInputDevice", cfg.input_device || "");
     setSelectValue("setOutputDevice", cfg.output_device || "");
 
-    $("statPipeline").textContent = cfg.pipeline === "s2st" ? "S2ST" : "Cascada";
+    $("statPipeline").textContent = pipelineTag(cfg.pipeline);
     $("routeEndpoint").textContent = cfg.base_url;
     const routeTitle = document.querySelector("#routeS2st strong");
     if (routeTitle) {
-      routeTitle.textContent = cfg.pipeline === "s2st" ? "Traducción S2ST" : "Traducción en cascada";
+      routeTitle.textContent =
+        cfg.pipeline === "local"
+          ? "Traducción local"
+          : cfg.pipeline === "s2st"
+            ? "Traducción S2ST"
+            : "Traducción en cascada";
+    }
+    const routeSmall = $("routeS2stText");
+    if (routeSmall && !convo.lastError && !convo.processing && !convo.playing) {
+      routeSmall.textContent =
+        cfg.pipeline === "local"
+          ? "Whisper + Opus-MT + Piper"
+          : cfg.pipeline === "s2st"
+            ? "/v1/audio/translations"
+            : "ASR → T2TT → TTS";
     }
     updateLanguageLabels();
     updateModeUI();
@@ -688,14 +708,26 @@
     }
 
     const s2stSmall = $("routeS2st").querySelector("small");
+    const pipelineIdleText =
+      config.pipeline === "local"
+        ? "Whisper + Opus-MT + Piper"
+        : config.pipeline === "s2st"
+          ? "/v1/audio/translations"
+          : "ASR → T2TT → TTS";
+    const pipelineBusyText =
+      config.pipeline === "local"
+        ? "transcribiendo, traduciendo y sintetizando en local"
+        : config.pipeline === "s2st"
+          ? "enviando a /v1/audio/translations"
+          : "ASR → T2TT → TTS en curso";
     if (convo.processing) {
-      setRouteNode("routeS2st", "live", config.pipeline === "s2st" ? "enviando a /v1/audio/translations" : "ASR → T2TT → TTS en curso");
+      setRouteNode("routeS2st", "live", pipelineBusyText);
     } else if (convo.lastError) {
       setRouteNode("routeS2st", "error", "falló el último turno");
     } else if (convo.playing) {
       setRouteNode("routeS2st", "done", "traducción recibida");
     } else if (s2stSmall) {
-      setRouteNode("routeS2st", "idle", config.pipeline === "s2st" ? "/v1/audio/translations" : "ASR → T2TT → TTS");
+      setRouteNode("routeS2st", "idle", pipelineIdleText);
     }
 
     if (convo.playing) {
@@ -1280,7 +1312,7 @@
     head.appendChild(makeEl("span", "turn-route-label", `${sourceLang} → ${targetLang}`));
 
     const meta = makeEl("span", "turn-meta");
-    meta.appendChild(makeEl("span", "tag pipeline", data.pipeline === "s2st" ? "S2ST" : "CASCADA"));
+    meta.appendChild(makeEl("span", "tag pipeline", pipelineTag(data.pipeline).toUpperCase()));
     if (data.latency_ms) {
       meta.appendChild(makeEl("span", "tag", `${(data.latency_ms / 1000).toFixed(1)} s`));
     }

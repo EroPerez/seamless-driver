@@ -182,7 +182,7 @@ class DriverTests(unittest.TestCase):
     def test_converse_s2st_with_subtitles(self):
         driver = SeamlessDriver(self.base_url)
         result = driver.converse(
-            WAV, source_lang="spa", target_lang="eng", speaker_id=2, subtitles=True
+            WAV, source_lang="spa", target_lang="eng", speaker_id=2, subtitles=True, pipeline="s2st"
         )
         self.assertEqual(result.pipeline, "s2st")
         self.assertTrue(result.audio.startswith(b"RIFF"))
@@ -197,7 +197,7 @@ class DriverTests(unittest.TestCase):
     def test_converse_s2st_without_subtitles_only_calls_s2st(self):
         driver = SeamlessDriver(self.base_url)
         result = driver.converse(
-            WAV, source_lang="spa", target_lang="eng", subtitles=False
+            WAV, source_lang="spa", target_lang="eng", subtitles=False, pipeline="s2st"
         )
         self.assertEqual(result.pipeline, "s2st")
         self.assertEqual(result.source_text, "")
@@ -208,7 +208,7 @@ class DriverTests(unittest.TestCase):
             FAKE_STATE["fail_s2st"] = True
         driver = SeamlessDriver(self.base_url)
         result = driver.converse(
-            WAV, source_lang="spa", target_lang="eng", subtitles=False, fallback=True
+            WAV, source_lang="spa", target_lang="eng", subtitles=False, fallback=True, pipeline="s2st"
         )
         self.assertEqual(result.pipeline, "cascade")
         self.assertTrue(result.audio.startswith(b"RIFF"))
@@ -232,7 +232,7 @@ class DriverTests(unittest.TestCase):
         driver = SeamlessDriver(self.base_url)
         with self.assertRaises(SeamlessError) as ctx:
             driver.converse(
-                WAV, source_lang="spa", target_lang="eng", subtitles=False, fallback=False
+                WAV, source_lang="spa", target_lang="eng", subtitles=False, fallback=False, pipeline="s2st"
             )
         self.assertEqual(ctx.exception.status, 500)
         self.assertIn("S2ST caído", str(ctx.exception))
@@ -306,7 +306,7 @@ class AppTests(unittest.TestCase):
         cls.base_url = f"http://127.0.0.1:{cls.api.server_port}"
         cls.tmp = tempfile.TemporaryDirectory()
         store = ConfigStore(Path(cls.tmp.name) / "config.json")
-        store.update({"base_url": cls.base_url})
+        store.update({"base_url": cls.base_url, "pipeline": "s2st"})
         cls.app_server = app_module.create_server("127.0.0.1", 0, store=store)
         cls.app_thread = threading.Thread(target=cls.app_server.serve_forever, daemon=True)
         cls.app_thread.start()

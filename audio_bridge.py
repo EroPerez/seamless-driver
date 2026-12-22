@@ -4,7 +4,8 @@
 Flujo de un turno:
 
 * Lado ``a`` (tú): se captura el micrófono físico, el VAD cierra la frase y se
-  traduce con SeamlessM4T (S2ST o cascada). El audio traducido se reproduce en
+  traduce con la ruta rápida local (Whisper + Opus-MT + Piper) o con
+  SeamlessM4T (S2ST o cascada). El audio traducido se reproduce en
   ``seamless_driver_mic_sink``, cuyo monitor alimenta el micrófono virtual
   ``Seamless-Driver-Mic`` que ve la app de llamadas.
 * Lado ``b`` (llamada): se captura el monitor de ``Seamless-Driver-Call``, se
@@ -36,7 +37,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Callable
 
-from seamless_driver import ConfigStore, SeamlessDriver
+from seamless_driver import ConfigStore, SeamlessDriver, SeamlessError
+import local_pipeline
 from virtual_audio import (
     CALL_SINK,
     MIC_SINK,
@@ -100,12 +102,14 @@ class VadSegmenter:
         max_utterance_ms: int,
         frame_ms: int = FRAME_MS,
         pre_roll_ms: int = 160,
+        streaming: bool = False,
     ) -> None:
         self.threshold = float(threshold)
         self.silence_ms = int(silence_ms)
         self.min_utterance_ms = int(min_utterance_ms)
         self.max_utterance_ms = int(max_utterance_ms)
         self.frame_ms = int(frame_ms)
+        self.streaming = streaming
         pre_roll_frames = max(1, math.ceil(pre_roll_ms / max(1, frame_ms)))
         self._pre_roll: deque[bytes] = deque(maxlen=pre_roll_frames)
         self._frames: list[bytes] = []
@@ -160,6 +164,14 @@ class VadSegmenter:
             return None
         if self._total_ms >= self.max_utterance_ms:
             if self._voiced_ms >= self.min_utterance_ms:
+                if self.streaming:
+                    # Frontera contigua: no repetir pre-roll ni perder el final.
+                    pcm = b"".join(self._frames)
+                    self._frames = []
+                    self._pre_roll.clear()
+                    self._total_ms = self._voiced_ms = self._silence_acc = 0
+                    self._last_voice_index = 0
+                    return pcm
                 return self._finish()
             self.reset()
         return None
@@ -301,6 +313,84 @@ class PlaybackWorker:
                 pass
 
 
+class StreamingPlaybackWorker(PlaybackWorker):
+    """Salida PCM persistente; cada fragmento conserva su frecuencia real."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._format = None
+        self._queue = queue.Queue(maxsize=8)
+
+    def enqueue(self, wav_bytes: bytes) -> None:
+        if self._stop_event.is_set() or not wav_bytes:
+            return
+        with self._lock:
+            generation = self._generation
+        try:
+            self._queue.put_nowait((wav_bytes, generation))
+        except queue.Full:
+            self.on_error(self.side, "Salida saturada: se omitió un fragmento de audio.")
+
+    def _play(self, wav_bytes: bytes, generation: int) -> None:
+        try:
+            with wave.open(io.BytesIO(wav_bytes), "rb") as wav:
+                rate, channels, width = wav.getframerate(), wav.getnchannels(), wav.getsampwidth()
+                if width != 2 or wav.getcomptype() != "NONE":
+                    raise ValueError("Se esperaba audio PCM de 16 bits.")
+                pcm = wav.readframes(wav.getnframes())
+            device = self.device_provider() or "@DEFAULT_SINK@"
+            fmt = (rate, channels, device)
+            with self._lock:
+                if self._stop_event.is_set() or generation != self._generation:
+                    return
+                proc = self._proc
+                if proc is not None and (proc.poll() is not None or self._format != fmt):
+                    if proc.poll() is None:
+                        proc.terminate()
+                    proc.wait(timeout=1)
+                    if proc.stdin:
+                        proc.stdin.close()
+                    proc = None
+                if proc is None:
+                    proc = subprocess.Popen(
+                        ["pacat", "--playback", "--raw", "--format=s16le",
+                         f"--rate={rate}", f"--channels={channels}",
+                         "--latency-msec=40", f"--device={device}"],
+                        stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL, env=_clean_env(),
+                    )
+                    self._proc, self._format = proc, fmt
+                self._set_playing(True)
+            started = time.monotonic()
+            proc.stdin.write(pcm)
+            proc.stdin.flush()
+            # Mantener el estado de reproducción sin cerrar la conexión entre frases.
+            end = started + len(pcm) / (rate * channels * width) + 0.04
+            while time.monotonic() < end and not self._stop_event.wait(0.02):
+                with self._lock:
+                    if generation != self._generation:
+                        return
+                if proc.poll() is not None:
+                    raise OSError("La salida PCM terminó inesperadamente.")
+        except Exception as exc:
+            with self._lock:
+                cancelled = generation != self._generation or self._stop_event.is_set()
+            if not cancelled:
+                self.on_error(self.side, f"No se pudo reproducir el fragmento: {exc}")
+
+    def interrupt(self) -> None:
+        super().interrupt()
+        with self._lock:
+            proc, self._proc = self._proc, None
+            self._format = None
+        if proc is not None and proc.stdin is not None:
+            # El proceso ya terminó; cerrar stdin no puede bloquear al escritor.
+            try:
+                proc.stdin.close()
+            except OSError:
+                pass
+
+
 class AudioBridge:
     """Motor de conversación manos libres para los dos lados de una llamada."""
 
@@ -333,6 +423,7 @@ class AudioBridge:
         self._last_latency: dict[str, int | None] = {"a": None, "b": None}
         self._side_errors = {"a": "", "b": ""}
         self._started_at = 0.0
+        self._epochs = {"a": 0, "b": 0}
         self._work_dir = Path(tempfile.gettempdir()) / "seamless-driver"
 
     # -- estado ---------------------------------------------------------------
@@ -448,7 +539,7 @@ class AudioBridge:
             self._playing = {"a": False, "b": False}
             self._capture_procs = {"a": None, "b": None}
 
-        for binary in ("parec", "paplay"):
+        for binary in ("parec", "paplay", "pacat"):
             if shutil.which(binary) is None:
                 raise AudioBridgeError(
                     f"no se encontró '{binary}'; instala pulseaudio-utils"
@@ -463,17 +554,18 @@ class AudioBridge:
         stop_event = threading.Event()
         with self._lock:
             self._stop_event = stop_event
-            self._job_queue = queue.Queue()
+            self._job_queue = queue.Queue(maxsize=4)
+            playback_class = StreamingPlaybackWorker if cfg.get("streaming", True) else PlaybackWorker
             self._work_dir.mkdir(parents=True, exist_ok=True)
             self._playbacks = {
-                "a": PlaybackWorker(
+                "a": playback_class(
                     "a",
                     device_provider=lambda: MIC_SINK,
                     on_playing=self._set_playing,
                     on_error=self._set_side_error,
                     work_dir=self._work_dir,
                 ),
-                "b": PlaybackWorker(
+                "b": playback_class(
                     "b",
                     device_provider=lambda: self.store.get().get("physical_output")
                     or "@DEFAULT_SINK@",
@@ -509,6 +601,14 @@ class AudioBridge:
                 playback.start()
             for thread in threads:
                 thread.start()
+        if cfg.get("pipeline") == "local":
+            threading.Thread(target=self._warmup, name="seamless-warmup", daemon=True).start()
+
+    def _warmup(self) -> None:
+        try:
+            local_pipeline.get_default_pipeline().warmup()
+        except local_pipeline.LocalPipelineError as exc:
+            print(f"[seamless-bridge] precarga local: {exc}", file=sys.stderr)
 
     def stop(self) -> None:
         with self._lock:
@@ -522,7 +622,8 @@ class AudioBridge:
             worker = self._worker_thread
             threads = list(self._threads)
             job_queue = self._job_queue
-        stop_event.set()
+            stop_event.set()
+            self._subtitle_executor = None
         if executor is not None:
             executor.shutdown(wait=False, cancel_futures=True)
         for proc in procs:
@@ -574,9 +675,11 @@ class AudioBridge:
     ) -> None:
         segmenter = VadSegmenter(
             threshold=threshold,
-            silence_ms=int(cfg["silence_ms"]),
+            silence_ms=int(cfg["stream_silence_ms"] if cfg.get("streaming", True) else cfg["silence_ms"]),
             min_utterance_ms=int(cfg["min_utterance_ms"]),
-            max_utterance_ms=int(cfg["max_utterance_ms"]),
+            max_utterance_ms=min(int(cfg["max_utterance_ms"]), int(cfg["stream_chunk_ms"]))
+            if cfg.get("streaming", True) else int(cfg["max_utterance_ms"]),
+            streaming=bool(cfg.get("streaming", True)),
         )
         cmd = [
             "parec",
@@ -623,6 +726,8 @@ class AudioBridge:
                     with self._lock:
                         self._capturing[side] = now_capturing
                     if not was_capturing and now_capturing and side == "a":
+                        with self._lock:
+                            self._epochs["b"] += 1
                         playback_b = self._playbacks.get("b")
                         if playback_b is not None:
                             playback_b.interrupt()
@@ -631,9 +736,19 @@ class AudioBridge:
                             continue
                         wav = pcm16_to_wav(utterance)
                         turn_cfg = self.store.get()
+                        turn_cfg["_captured_at"] = time.monotonic()
                         event_id = self._create_event(side, turn_cfg)
                         with self._lock:
-                            self._job_queue.put((side, wav, event_id, turn_cfg))
+                            if stop_event.is_set():
+                                break
+                            turn_cfg["_epoch"] = self._epochs[side]
+                            try:
+                                self._job_queue.put_nowait((side, wav, event_id, turn_cfg))
+                            except queue.Full:
+                                self._update_event(
+                                    event_id, status="error",
+                                    error="Traducción saturada: se omitió este fragmento.",
+                                )
             except FileNotFoundError:
                 self._set_side_error(side, "no se encontró 'parec' en el sistema")
                 stop_event.wait(0.8)
@@ -676,31 +791,68 @@ class AudioBridge:
         return cfg["language_b"], cfg["language_a"], int(cfg["speaker_a"])
 
     def _worker_loop(self, stop_event: threading.Event) -> None:
+        jobs = self._job_queue
         while not stop_event.is_set():
             try:
-                job = self._job_queue.get(timeout=0.2)
+                job = jobs.get(timeout=0.2)
             except queue.Empty:
                 continue
             if job is None:
-                self._job_queue.task_done()
+                jobs.task_done()
                 break
             side, wav, event_id, cfg = job
+            epoch = cfg.get("_epoch", self._epochs[side])
+            def cancelled():
+                return stop_event.is_set() or epoch != self._epochs[side]
+            emitted = False
+            def emit(audio):
+                nonlocal emitted
+                with self._lock:
+                    if cancelled():
+                        raise SeamlessError("Fragmento cancelado por interrupción.")
+                    playback = self._playbacks.get(side)
+                    if playback is not None:
+                        playback.enqueue(audio)
+                    if not emitted:
+                        self._update_event(
+                            event_id, audio_ready=True,
+                            first_audio_queued_ms=round(
+                                (time.monotonic() - cfg.get("_captured_at", started)) * 1000
+                            ),
+                        )
+                    emitted = True
             with self._lock:
                 self._processing[side] += 1
             try:
+                if cancelled():
+                    self._update_event(event_id, status="cancelled")
+                    continue
                 source_lang, target_lang, speaker_id = self._side_target(side, cfg)
                 driver = self._driver_factory(cfg)
                 started = time.monotonic()
-                result = driver.converse(
-                    wav,
-                    source_lang=source_lang,
-                    target_lang=target_lang,
-                    speaker_id=speaker_id,
-                    filename="turno.wav",
-                    pipeline=cfg.get("pipeline", "s2st"),
-                    fallback=bool(cfg.get("fallback", True)),
-                    subtitles=False,
-                )
+                stream_args = {"on_audio": emit} if cfg.get("streaming", True) else {}
+                if side == "a" and cfg.get("voice_clone") and cfg.get("voice_reference"):
+                    result = self._voice_turn(
+                        driver, wav, cfg, source_lang, target_lang,
+                        emit if cfg.get("streaming", True) else None,
+                    )
+                else:
+                    result = driver.converse(
+                        wav,
+                        source_lang=source_lang,
+                        target_lang=target_lang,
+                        speaker_id=speaker_id,
+                        filename="turno.wav",
+                        pipeline=cfg.get("pipeline", "local"),
+                        fallback=bool(cfg.get("fallback", True)),
+                        subtitles=False,
+                        **stream_args,
+                    )
+                if cancelled():
+                    self._update_event(event_id, status="cancelled")
+                    continue
+                if not emitted and result.audio:
+                    emit(result.audio)
                 latency = result.latency_ms or round((time.monotonic() - started) * 1000)
                 with self._lock:
                     self._last_latency[side] = latency
@@ -719,24 +871,21 @@ class AudioBridge:
                     error="",
                 )
                 with self._lock:
-                    playback = self._playbacks.get(side)
-                if playback is not None and result.audio:
-                    playback.enqueue(result.audio)
-                if needs_subtitles:
-                    with self._lock:
+                    if stop_event.is_set():
+                        continue
+                    if needs_subtitles:
                         executor = self._subtitle_executor
-                    if executor is not None:
-                        executor.submit(
-                            self._finish_subtitles,
-                            driver,
-                            wav,
-                            event_id,
-                            source_lang,
-                            target_lang,
-                        )
-                    else:
-                        self._update_event(event_id, status="done")
+                        if executor is not None:
+                            executor.submit(
+                                self._finish_subtitles, driver, wav, event_id,
+                                source_lang, target_lang,
+                            )
+                        else:
+                            self._update_event(event_id, status="done")
             except Exception as exc:
+                if cancelled():
+                    self._update_event(event_id, status="cancelled")
+                    continue
                 message = str(exc) or exc.__class__.__name__
                 with self._lock:
                     self._side_errors[side] = message
@@ -748,8 +897,60 @@ class AudioBridge:
                 )
             finally:
                 with self._lock:
-                    self._processing[side] = max(0, self._processing[side] - 1)
-                self._job_queue.task_done()
+                    if self._stop_event is stop_event:
+                        self._processing[side] = max(0, self._processing[side] - 1)
+                jobs.task_done()
+
+    def _voice_turn(self, driver, wav, cfg, source_lang, target_lang, emit):
+        """Traduce a texto y sintetiza con el perfil XTTS del usuario."""
+        import xtts_pipeline
+        from seamless_driver import TurnResult
+
+        started = time.monotonic()
+        source_text = ""
+        translated_text = ""
+        sent = False
+        def send(audio):
+            nonlocal sent
+            emit(audio)
+            sent = True
+        backend = cfg.get("pipeline", "local")
+        try:
+            if backend == "local" and local_pipeline.local_pair_supported(source_lang, target_lang):
+                data = local_pipeline.get_default_pipeline().translate_only(
+                    wav, source_lang=source_lang, target_lang=target_lang
+                )
+                source_text = str(data.get("source_text") or "")
+                translated_text = str(data.get("translated_text") or "")
+            else:
+                text_result = driver.converse(
+                    wav, source_lang=source_lang, target_lang=target_lang,
+                    filename="turno.wav", pipeline="cascade", subtitles=False,
+                    text_only=True,
+                )
+                source_text = text_result.source_text
+                translated_text = text_result.translated_text
+            if not translated_text:
+                raise RuntimeError("La traducción no devolvió texto para clonar la voz.")
+            audio = xtts_pipeline.get_pipeline().synthesize_voice(
+                translated_text, language=target_lang,
+                reference=cfg.get("voice_reference", ""),
+                on_audio=send if emit is not None else None,
+            )
+        except Exception:
+            if sent:
+                raise
+            # Sin audio emitido todavía: un fallo de XTTS no pierde el turno.
+            return driver.converse(
+                wav, source_lang=source_lang, target_lang=target_lang,
+                filename="turno.wav", pipeline=backend,
+                fallback=bool(cfg.get("fallback", True)), subtitles=False,
+            )
+        return TurnResult(
+            audio=b"" if sent else audio, source_text=source_text,
+            translated_text=translated_text, pipeline="xtts",
+            latency_ms=round((time.monotonic() - started) * 1000),
+        )
 
     def _finish_subtitles(
         self,

@@ -12,7 +12,7 @@ Uso: ./uninstall.sh [--purge]
 
 Elimina la app, el servicio y los lanzadores instalados para el usuario.
 Detiene el puente y descarga los dispositivos virtuales de PipeWire.
-Con --purge también borra ~/.config/seamless-driver.
+Con --purge también borra ~/.config/seamless-driver y la caché de modelos.
 EOF
       exit 0
       ;;
@@ -77,7 +77,8 @@ fi
 
 if [[ "$PURGE" -eq 1 ]]; then
   rm -rf "$CONFIG_HOME/seamless-driver"
-  echo "Configuración y preferencias eliminadas."
+  rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/seamless-driver"
+  echo "Configuración, preferencias y caché de modelos eliminadas."
 else
   echo "Se conservó la configuración en $CONFIG_HOME/seamless-driver (usa --purge para borrarla)."
 fi

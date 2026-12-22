@@ -1,0 +1,8 @@
+# Entorno privado del motor rápido local (Whisper base + Opus-MT es↔en + Piper).
+# Versiones probadas con Python 3.12; se instalan en ~/.local/share/seamless-driver/venv.
+faster-whisper==1.2.1
+ctranslate2==4.9.4
+sentencepiece==0.2.3
+piper-tts==1.9.2
+numpy==2.4.6
+onnxruntime==1.32.0

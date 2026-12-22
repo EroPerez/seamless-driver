@@ -36,6 +36,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable
 
+import local_pipeline
+
 DEFAULT_BASE_URL = os.environ.get("SEAMLESS_M4T_URL", "http://127.0.0.1:8081")
 CONFIG_ENV = "SEAMLESS_DRIVER_CONFIG"
 
@@ -141,7 +143,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "language_b": "eng",
     "speaker_a": 0,
     "speaker_b": 1,
-    "pipeline": "s2st",
+    "pipeline": "local",
     "fallback": True,
     "subtitles": True,
     "timeout_s": 120,
@@ -150,6 +152,11 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "physical_mic": "",
     "physical_output": "",
     "silence_ms": 700,
+    "streaming": True,
+    "stream_chunk_ms": 4000,
+    "stream_silence_ms": 400,
+    "voice_clone": False,
+    "voice_reference": "",
     "min_utterance_ms": 350,
     "max_utterance_ms": 12000,
     "auto_turn": True,
@@ -157,7 +164,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "output_device": "",
 }
 
-_PIPELINES = {"s2st", "cascade"}
+_PIPELINES = {"local", "s2st", "cascade"}
 _LANG_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9_-]{1,11}$")
 
 
@@ -172,13 +179,13 @@ class SeamlessError(RuntimeError):
 
 @dataclass
 class TurnResult:
-    """Resultado de un turno de conversación (S2ST o cascada ASR+T2TT+TTS)."""
+    """Resultado de un turno de conversación (rápido local, S2ST o cascada)."""
 
     audio: bytes
     audio_mime: str = "audio/wav"
     source_text: str = ""
     translated_text: str = ""
-    pipeline: str = "s2st"
+    pipeline: str = "local"
     latency_ms: int = 0
     warnings: list[str] = field(default_factory=list)
 
@@ -266,6 +273,11 @@ def validate_config(raw: dict[str, Any]) -> dict[str, Any]:
         "physical_mic": str(merged.get("physical_mic") or "").strip(),
         "physical_output": str(merged.get("physical_output") or "").strip(),
         "silence_ms": _as_int(merged["silence_ms"], "silence_ms", 200, 5000),
+        "streaming": _as_bool(merged["streaming"]),
+        "stream_chunk_ms": _as_int(merged["stream_chunk_ms"], "stream_chunk_ms", 1500, 10000),
+        "stream_silence_ms": _as_int(merged["stream_silence_ms"], "stream_silence_ms", 200, 1000),
+        "voice_clone": _as_bool(merged["voice_clone"]),
+        "voice_reference": str(merged.get("voice_reference") or "").strip(),
         "min_utterance_ms": _as_int(merged["min_utterance_ms"], "min_utterance_ms", 100, 3000),
         "max_utterance_ms": _as_int(merged["max_utterance_ms"], "max_utterance_ms", 1000, 30000),
         "auto_turn": _as_bool(merged["auto_turn"]),
@@ -273,7 +285,7 @@ def validate_config(raw: dict[str, Any]) -> dict[str, Any]:
         "output_device": str(merged.get("output_device") or ""),
     }
     if clean["pipeline"] not in _PIPELINES:
-        raise ValueError("pipeline debe ser 's2st' o 'cascade'")
+        raise ValueError("pipeline debe ser 'local', 's2st' o 'cascade'")
     if clean["min_utterance_ms"] > clean["max_utterance_ms"]:
         raise ValueError("min_utterance_ms no puede superar max_utterance_ms")
     return clean
@@ -683,48 +695,33 @@ class SeamlessDriver:
             warnings=notes,
         )
 
-    def converse(
+    def _s2st(
         self,
         audio: bytes,
         *,
         source_lang: str,
         target_lang: str,
-        speaker_id: int = 0,
-        filename: str = "turno.wav",
-        pipeline: str = "s2st",
-        fallback: bool = True,
-        subtitles: bool = True,
+        speaker_id: int,
+        filename: str,
+        fallback: bool,
+        subtitles: bool,
+        started: float | None = None,
+        warnings: list[str] | None = None,
     ) -> TurnResult:
-        """Ejecuta un turno completo.
-
-        En modo s2st la voz traducida sale de /v1/audio/translations. Los
-        subtítulos (opcionales) usan ASR + T2TT. Si S2ST falla y fallback está
-        activo, se reintenta con ASR -> T2TT -> TTS.
-        """
-        pipeline = pipeline.strip().lower()
-        if pipeline not in _PIPELINES:
-            raise ValueError("pipeline debe ser 's2st' o 'cascade'")
-        src = _clean_lang(source_lang, "source_lang")
-        tgt = _clean_lang(target_lang, "target_lang")
-
-        if pipeline == "cascade":
-            return self._cascade(
-                audio, source_lang=src, target_lang=tgt, speaker_id=speaker_id, filename=filename
-            )
-
-        started = time.monotonic()
-        notes: list[str] = []
+        """Ruta S2ST de SeamlessM4T con respaldo opcional por cascada."""
+        started = time.monotonic() if started is None else started
+        notes: list[str] = list(warnings or [])
         pool = ThreadPoolExecutor(max_workers=2)
         s2st_future = pool.submit(
             self.speech_translate,
             audio,
-            source_lang=src,
-            target_lang=tgt,
+            source_lang=source_lang,
+            target_lang=target_lang,
             speaker_id=speaker_id,
             filename=filename,
         )
         asr_future = (
-            pool.submit(self.transcribe, audio, language=src, filename=filename)
+            pool.submit(self.transcribe, audio, language=source_lang, filename=filename)
             if subtitles
             else None
         )
@@ -741,12 +738,13 @@ class SeamlessDriver:
                 if fallback:
                     result = self._cascade(
                         audio,
-                        source_lang=src,
-                        target_lang=tgt,
+                        source_lang=source_lang,
+                        target_lang=target_lang,
                         speaker_id=speaker_id,
                         filename=filename,
                         source_text=source_text,
-                        warnings=[f"S2ST falló ({exc}); se usó ASR → T2TT → TTS"],
+                        warnings=notes
+                        + [f"S2ST falló ({exc}); se usó ASR → T2TT → TTS"],
                     )
                     result.latency_ms = round((time.monotonic() - started) * 1000)
                     return result
@@ -761,7 +759,9 @@ class SeamlessDriver:
                     notes.append(f"ASR no disponible para subtítulos: {exc}")
                 if source_text:
                     try:
-                        translated_text = self.translate_text(source_text, src, tgt)
+                        translated_text = self.translate_text(
+                            source_text, source_lang, target_lang
+                        )
                     except SeamlessError as exc:
                         notes.append(f"T2TT no disponible para subtítulos: {exc}")
             return TurnResult(
@@ -775,6 +775,106 @@ class SeamlessDriver:
             )
         finally:
             pool.shutdown(wait=False, cancel_futures=True)
+
+    def converse(
+        self,
+        audio: bytes,
+        *,
+        source_lang: str,
+        target_lang: str,
+        speaker_id: int = 0,
+        filename: str = "turno.wav",
+        pipeline: str | None = None,
+        fallback: bool = True,
+        subtitles: bool = True,
+        on_audio=None,
+        text_only: bool = False,
+    ) -> TurnResult:
+        """Ejecuta un turno completo.
+
+        La ruta ``local`` usa Whisper base + Opus-MT es↔en + Piper instalados
+        con la app. En ``s2st`` la voz traducida sale de
+        /v1/audio/translations y los subtítulos (opcionales) usan ASR + T2TT.
+        En ``cascade`` se usa ASR → T2TT → TTS. Si la ruta local no está
+        disponible o falla y ``fallback`` está activo, se reintenta con
+        SeamlessM4T (S2ST y, si también falla, cascada).
+        """
+        pipeline = (pipeline or "local").strip().lower()
+        if pipeline not in _PIPELINES:
+            raise ValueError("pipeline debe ser 'local', 's2st' o 'cascade'")
+        src = _clean_lang(source_lang, "source_lang")
+        tgt = _clean_lang(target_lang, "target_lang")
+
+        if text_only:
+            started = time.monotonic()
+            source_text = self.transcribe(audio, language=src, filename=filename)
+            translated_text = self.translate_text(source_text, src, tgt)
+            return TurnResult(
+                audio=b"", source_text=source_text, translated_text=translated_text,
+                pipeline="text", latency_ms=round((time.monotonic() - started) * 1000),
+            )
+
+        if pipeline == "cascade":
+            return self._cascade(
+                audio, source_lang=src, target_lang=tgt, speaker_id=speaker_id, filename=filename
+            )
+
+        if pipeline == "s2st":
+            return self._s2st(
+                audio,
+                source_lang=src,
+                target_lang=tgt,
+                speaker_id=speaker_id,
+                filename=filename,
+                fallback=fallback,
+                subtitles=subtitles,
+            )
+
+        started = time.monotonic()
+        emitted = False
+        def emit(chunk):
+            nonlocal emitted
+            on_audio(chunk)
+            emitted = True
+        try:
+            local = local_pipeline.get_default_pipeline()
+            turn = local.converse(
+                audio,
+                source_lang=src,
+                target_lang=tgt,
+                filename=filename,
+                timeout=float(self.timeout),
+                on_audio=emit if on_audio is not None else None,
+            )
+        except local_pipeline.LocalPipelineError as exc:
+            if not fallback or emitted:
+                raise SeamlessError(
+                    f"El motor rápido local no pudo traducir el turno: {exc}"
+                ) from exc
+            notes = [
+                f"Ruta rápida local no disponible ({exc}); se usó SeamlessM4T"
+            ]
+            return self._s2st(
+                audio,
+                source_lang=src,
+                target_lang=tgt,
+                speaker_id=speaker_id,
+                filename=filename,
+                fallback=True,
+                subtitles=subtitles,
+                started=started,
+                warnings=notes,
+            )
+        return TurnResult(
+            audio=turn.audio,
+            audio_mime=turn.audio_mime,
+            source_text=turn.source_text,
+            translated_text=turn.translated_text,
+            pipeline="local",
+            latency_ms=turn.latency_ms
+            or round((time.monotonic() - started) * 1000),
+            warnings=[],
+        )
 
 
 # ------------------------------------------------------------------ CLI del driver

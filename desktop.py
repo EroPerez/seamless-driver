@@ -29,6 +29,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 from seamless_driver import LANGUAGES  # noqa: E402
+from local_pipeline import local_pair_supported  # noqa: E402
 
 BASE_DIR = Path(__file__).resolve().parent
 APP_ID = "io.github.seamlessdriver.App"
@@ -53,9 +54,16 @@ STATE_LABELS = {
 TURN_STATUS_LABELS = {
     "processing": "Procesando voz…",
     "subtitling": "Generando subtítulos…",
+    "cancelled": "Cancelado por interrupción",
 }
 PILL_KINDS = ("ok", "warn", "error", "idle", "accent")
 DEVICE_ROW_NAMES = ("Seamless Driver Mic", "Seamless Driver Call")
+PIPELINE_OPTIONS = ("local", "s2st", "cascade")
+PIPELINE_LABELS = (
+    "Rápido local · Whisper + Opus-MT + Piper",
+    "SeamlessM4T S2ST directo",
+    "SeamlessM4T en cascada",
+)
 
 # Nombres en español para el selector de idiomas. Si falta alguno se usa el
 # nombre inglés de LANGUAGES o el propio código.
@@ -886,14 +894,30 @@ class SeamlessDesktopApp(Adw.Application):
         )
         content.append(virtual_card)
 
+        local_card = _box(spacing=8, css="card")
+        local_card.append(_label("Motor rápido local", css="section-title", xalign=0.0))
+        self.sys_local_label = _label("Comprobando…", wrap=True, xalign=0.0)
+        local_card.append(self.sys_local_label)
+        local_card.append(
+            _label(
+                "Whisper base + Opus-MT es↔en + Piper instalados con la app. "
+                "Funciona sin conexión para español ↔ inglés; para otros idiomas "
+                "o si falla se usa SeamlessM4T si activas el respaldo.",
+                css="muted",
+                wrap=True,
+                xalign=0.0,
+            )
+        )
+        content.append(local_card)
+
         api_card = _box(spacing=8, css="card")
         api_card.append(_label("API SeamlessM4T", css="section-title", xalign=0.0))
         self.sys_health_label = _label("Comprobando…", wrap=True, xalign=0.0)
         api_card.append(self.sys_health_label)
         api_card.append(
             _label(
-                "La traducción de voz se envía únicamente al servidor configurado en "
-                "Ajustes. El servicio local nunca se expone fuera de 127.0.0.1.",
+                "El modo rápido procesa la voz en este equipo. Las rutas SeamlessM4T "
+                "y el respaldo envían el audio al servidor configurado en Ajustes.",
                 css="muted",
                 wrap=True,
                 xalign=0.0,
@@ -988,12 +1012,12 @@ class SeamlessDesktopApp(Adw.Application):
         self.row_lang_b.set_model(self._lang_model)
         self.row_lang_b.connect("notify::selected", self._on_setting_changed)
         self.row_speaker_a = self._make_spin(
-            "Voz del lado A", "Voz usada al traducir hacia el lado A.", 0, 199, 1
+            "Voz del lado A", "Voz de SeamlessM4T; Piper usa una voz fija por idioma.", 0, 199, 1
         )
         self.row_speaker_b = self._make_spin(
-            "Voz del lado B", "Voz usada al traducir hacia el lado B.", 0, 199, 1
+            "Voz del lado B", "Voz de SeamlessM4T; Piper usa una voz fija por idioma.", 0, 199, 1
         )
-        self._pipeline_labels = ["S2ST directo", "Cascada ASR → T2TT → TTS"]
+        self._pipeline_labels = list(PIPELINE_LABELS)
         self.row_pipeline = Adw.ComboRow()
         self.row_pipeline.set_title("Ruta de traducción")
         self.row_pipeline.set_model(Gtk.StringList.new(self._pipeline_labels))
@@ -1011,6 +1035,41 @@ class SeamlessDesktopApp(Adw.Application):
         bridge_group.set_description(
             "Los cambios de dispositivos y VAD se aplican al reiniciar el puente."
         )
+        self.row_streaming = Adw.SwitchRow()
+        self.row_streaming.set_title("Traducción por fragmentos")
+        self.row_streaming.set_subtitle(
+            "Procesar mientras continúa la conversación. Compatible con local y SeamlessM4T."
+        )
+        self.row_streaming.connect("notify::active", self._on_setting_changed)
+        self.row_stream_chunk = self._make_spin(
+            "Duración máxima del fragmento",
+            "Milisegundos. Fragmentos cortos responden antes, pero pierden contexto.",
+            1500, 10000, 500,
+        )
+        self.row_stream_silence = self._make_spin(
+            "Pausa entre fragmentos",
+            "Milisegundos de silencio para enviar antes del máximo.", 200, 1000, 50,
+        )
+        self.row_voice_clone = Adw.SwitchRow()
+        self.row_voice_clone.set_title("Usar mi voz al traducir hacia la llamada")
+        self.row_voice_clone.set_subtitle(
+            "XTTS v2 con una grabación de referencia. Se aplica solo a lo que "
+            "escucha la persona remota; si falla, se usa la voz normal."
+        )
+        self.row_voice_clone.connect("notify::active", self._on_setting_changed)
+        self.row_voice_reference = Adw.ActionRow()
+        self.row_voice_reference.set_title("Grabación de referencia")
+        self.row_voice_reference.set_subtitle("WAV PCM 16 bits mono, entre 3 y 60 segundos.")
+        self.voice_reference_label = _label("Sin archivo", css="muted")
+        self.voice_reference_label.set_valign(Gtk.Align.CENTER)
+        self.row_voice_reference.add_suffix(self.voice_reference_label)
+        choose_voice = Gtk.Button.new_with_label("Elegir WAV…")
+        choose_voice.set_valign(Gtk.Align.CENTER)
+        choose_voice.connect("clicked", self._on_choose_voice)
+        self.row_voice_reference.add_suffix(choose_voice)
+        for row in (self.row_streaming, self.row_stream_chunk, self.row_stream_silence,
+                    self.row_voice_clone, self.row_voice_reference):
+            bridge_group.add(row)
         self.row_mic = Adw.ComboRow()
         self.row_mic.set_title("Micrófono físico")
         self.row_mic.set_model(Gtk.StringList.new(["Predeterminado del sistema"]))
@@ -1059,8 +1118,11 @@ class SeamlessDesktopApp(Adw.Application):
             500,
         )
         self.row_fallback = Adw.SwitchRow()
-        self.row_fallback.set_title("Respaldo por cascada")
-        self.row_fallback.set_subtitle("Reintentar con ASR → T2TT → TTS si falla S2ST.")
+        self.row_fallback.set_title("Respaldo con SeamlessM4T")
+        self.row_fallback.set_subtitle(
+            "Si la ruta rápida local falla o el idioma no es español ↔ inglés, "
+            "usar SeamlessM4T (S2ST y, si falla, cascada)."
+        )
         self.row_fallback.connect("notify::active", self._on_setting_changed)
         self.row_subtitles = Adw.SwitchRow()
         self.row_subtitles.set_title("Generar subtítulos")
@@ -1342,14 +1404,25 @@ class SeamlessDesktopApp(Adw.Application):
                 row.set_selected(index)
             self.row_speaker_a.set_value(int(cfg.get("speaker_a", 0)))
             self.row_speaker_b.set_value(int(cfg.get("speaker_b", 1)))
-            self.row_pipeline.set_selected(
-                1 if str(cfg.get("pipeline") or "s2st") == "cascade" else 0
-            )
+            pipeline = str(cfg.get("pipeline") or "local")
+            try:
+                pipeline_index = PIPELINE_OPTIONS.index(pipeline)
+            except ValueError:
+                pipeline_index = 0
+            self.row_pipeline.set_selected(pipeline_index)
             self.row_vad.set_value(float(cfg.get("vad_threshold", 0.018)))
             self.row_remote_vad.set_value(
                 float(cfg.get("remote_vad_threshold", 0.012))
             )
             self.row_silence.set_value(int(cfg.get("silence_ms", 700)))
+            self.row_streaming.set_active(bool(cfg.get("streaming", True)))
+            self.row_stream_chunk.set_value(int(cfg.get("stream_chunk_ms", 4000)))
+            self.row_stream_silence.set_value(int(cfg.get("stream_silence_ms", 400)))
+            self.row_voice_clone.set_active(bool(cfg.get("voice_clone", False)))
+            self._voice_reference = str(cfg.get("voice_reference") or "")
+            self.voice_reference_label.set_text(
+                Path(self._voice_reference).name if self._voice_reference else "Sin archivo"
+            )
             self.row_min_utterance.set_value(int(cfg.get("min_utterance_ms", 350)))
             self.row_max_utterance.set_value(int(cfg.get("max_utterance_ms", 12000)))
             self.row_fallback.set_active(bool(cfg.get("fallback", True)))
@@ -1379,6 +1452,37 @@ class SeamlessDesktopApp(Adw.Application):
             index = 0
         row.set_selected(index)
 
+    def _on_choose_voice(self, *_args: Any) -> None:
+        from xtts_pipeline import validate_reference
+        dialog = Gtk.FileDialog(title="Elegir grabación de tu voz")
+        wav_filter = Gtk.FileFilter()
+        wav_filter.set_name("Audio WAV")
+        wav_filter.add_mime_type("audio/wav")
+        wav_filter.add_pattern("*.wav")
+        filters = Gio.ListStore.new(Gtk.FileFilter)
+        filters.append(wav_filter)
+        dialog.set_filters(filters)
+        dialog.set_default_filter(wav_filter)
+
+        def chosen(source: Gtk.FileDialog, result: Any) -> None:
+            try:
+                selected = source.open_finish(result)
+            except GLib.Error:
+                return
+            path = selected.get_path() if selected is not None else None
+            if not path:
+                return
+            try:
+                validate_reference(path)
+            except ValueError as exc:
+                self._toast(str(exc))
+                return
+            self._voice_reference = path
+            self.voice_reference_label.set_text(Path(path).name)
+            self._schedule_save()
+
+        dialog.open(self.window, None, chosen)
+
     def _on_setting_changed(self, *_args: Any) -> None:
         if self._loading or self._loading_devices:
             return
@@ -1403,8 +1507,11 @@ class SeamlessDesktopApp(Adw.Application):
             cfg["language_b"] = LANG_OPTIONS[selected_b]
         cfg["speaker_a"] = int(round(self.row_speaker_a.get_value()))
         cfg["speaker_b"] = int(round(self.row_speaker_b.get_value()))
+        selected_pipeline = self.row_pipeline.get_selected()
         cfg["pipeline"] = (
-            "cascade" if self.row_pipeline.get_selected() == 1 else "s2st"
+            PIPELINE_OPTIONS[selected_pipeline]
+            if 0 <= selected_pipeline < len(PIPELINE_OPTIONS)
+            else "local"
         )
         cfg["fallback"] = bool(self.row_fallback.get_active())
         cfg["subtitles"] = bool(self.row_subtitles.get_active())
@@ -1414,6 +1521,11 @@ class SeamlessDesktopApp(Adw.Application):
             float(self.row_remote_vad.get_value()), 4
         )
         cfg["silence_ms"] = int(round(self.row_silence.get_value()))
+        cfg["streaming"] = bool(self.row_streaming.get_active())
+        cfg["stream_chunk_ms"] = int(round(self.row_stream_chunk.get_value()))
+        cfg["stream_silence_ms"] = int(round(self.row_stream_silence.get_value()))
+        cfg["voice_clone"] = bool(self.row_voice_clone.get_active())
+        cfg["voice_reference"] = getattr(self, "_voice_reference", "")
         cfg["min_utterance_ms"] = int(round(self.row_min_utterance.get_value()))
         cfg["max_utterance_ms"] = int(round(self.row_max_utterance.get_value()))
         mic_index = self.row_mic.get_selected()
@@ -1581,6 +1693,7 @@ class SeamlessDesktopApp(Adw.Application):
                     self.config[key] = cfg_from_daemon[key]
 
         self._render_daemon_info(state)
+        self._render_local_status()
         self._render_bridge(self._last_bridge, self.config)
         self._render_system_devices(devices)
         self._render_virtual_status()
@@ -1625,6 +1738,8 @@ class SeamlessDesktopApp(Adw.Application):
             self.sys_virtual_mic.set_text("Seamless Driver Mic: sin conexión")
             self.sys_mics_label.set_text("Sin conexión")
             self.sys_outputs_label.set_text("Sin conexión")
+            if self.sys_local_label is not None:
+                self.sys_local_label.set_text("Sin conexión con el servicio local")
             self.check_health_button.set_sensitive(False)
             self.refresh_devices_button.set_sensitive(False)
         if self.float_window is not None and self._float_visible:
@@ -1691,6 +1806,17 @@ class SeamlessDesktopApp(Adw.Application):
             return
         if not self.virtual.get("ready"):
             self._set_pill(self.header_pill, "Dispositivos pendientes", "warn")
+            return
+        local = (self.state or {}).get("local") or {}
+        local_ready = bool(local.get("available"))
+        if (
+            self.config.get("pipeline", "local") == "local"
+            and local_ready
+            and local_pair_supported(
+                self.config.get("language_a", ""), self.config.get("language_b", "")
+            )
+        ):
+            self._set_pill(self.header_pill, "Listo", "ok")
             return
         if self.health is not None and not self.health.get("ok"):
             self._set_pill(self.header_pill, "API sin conexión", "warn")
@@ -1825,6 +1951,26 @@ class SeamlessDesktopApp(Adw.Application):
         self.check_health_button.set_sensitive(True)
         self.refresh_devices_button.set_sensitive(True)
 
+    def _render_local_status(self) -> None:
+        if not self.window or self.sys_local_label is None:
+            return
+        local = (self.state or {}).get("local")
+        if not isinstance(local, dict):
+            self.sys_local_label.set_text("Estado no disponible")
+            return
+        if local.get("available"):
+            self.sys_local_label.set_text(
+                "Disponible sin conexión: Whisper base + Opus-MT es↔en + "
+                "Piper (español ↔ inglés)."
+            )
+            self.sys_local_label.remove_css_class("error-text")
+        else:
+            message = str(local.get("message") or "no instalado")
+            self.sys_local_label.set_text(
+                f"No disponible ({message}). Repite la instalación para repararlo."
+            )
+            self.sys_local_label.add_css_class("error-text")
+
     def _render_virtual_status(self) -> None:
         if not self.window:
             return
@@ -1944,7 +2090,7 @@ class SeamlessDesktopApp(Adw.Application):
         error = str(turn.get("error") or "")
         translated = str(turn.get("translated_text") or "").strip()
         source_text = str(turn.get("source_text") or "").strip()
-        if status in ("processing", "subtitling") and not translated:
+        if status in ("processing", "subtitling", "cancelled") and not translated:
             card.append(_label(TURN_STATUS_LABELS.get(status, "Procesando…"), css="muted", wrap=True, xalign=0.0))
         elif translated:
             card.append(_label(translated, css="turn-translation", wrap=True, xalign=0.0))
@@ -1968,6 +2114,12 @@ class SeamlessDesktopApp(Adw.Application):
         if error and translated:
             card.append(_label(f"Error: {error}", css="error-text", wrap=True, xalign=0.0))
         warnings = turn.get("warnings") or []
+        first_audio = turn.get("first_audio_queued_ms")
+        if isinstance(first_audio, (int, float)):
+            card.append(_label(
+                f"Primer audio encolado: {first_audio / 1000:.2f} s desde el cierre del fragmento.",
+                css="muted", wrap=True, xalign=0.0,
+            ))
         if warnings:
             card.append(
                 _label(

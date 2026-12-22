@@ -342,7 +342,7 @@ class AudioBridgeTests(unittest.TestCase):
             FakeCaptureProc.instances = []
             with mock.patch("audio_bridge.shutil.which", return_value="/bin/true"), mock.patch(
                 "audio_bridge.subprocess.Popen", side_effect=FakeCaptureProc
-            ):
+            ), mock.patch("audio_bridge.local_pipeline.get_default_pipeline") as local:
                 bridge = AudioBridge(store, audio=FakeAudioForBridge())
                 bridge.start()
                 self.assertTrue(bridge.running)
@@ -356,6 +356,7 @@ class AudioBridgeTests(unittest.TestCase):
                     time.sleep(0.02)
                 self.assertGreaterEqual(len(FakeCaptureProc.instances), 2)
                 bridge.stop()
+                local.return_value.warmup.assert_called_once()
                 self.assertFalse(bridge.running)
                 stopped = bridge.snapshot()
                 self.assertFalse(stopped["running"])

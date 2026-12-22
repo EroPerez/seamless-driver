@@ -190,7 +190,7 @@
               </li>
               <li class="route-node" id="routeS2st" data-state="idle">
                 <span class="route-num">3</span>
-                <div><strong>Traducción S2ST</strong><small id="routeS2stText">/v1/audio/translations</small></div>
+                <div><strong>Traducción</strong><small id="routeS2stText">Rápido local</small></div>
               </li>
               <li class="route-node" id="routeSpk" data-state="idle">
                 <span class="route-num">4</span>
@@ -200,7 +200,7 @@
             <dl class="route-stats">
               <div><dt>Turnos</dt><dd id="statTurns">0</dd></div>
               <div><dt>Última latencia</dt><dd id="statLatency">—</dd></div>
-              <div><dt>Modo</dt><dd id="statPipeline">S2ST</dd></div>
+              <div><dt>Modo</dt><dd id="statPipeline">Local</dd></div>
             </dl>
             <p class="route-endpoint" id="routeEndpoint" title="URL configurada">http://127.0.0.1:8081</p>
           </aside>
@@ -412,8 +412,9 @@
               <label class="field wide">
                 <span>Ruta de traducción</span>
                 <select id="setPipeline">
-                  <option value="s2st">S2ST directo · /v1/audio/translations</option>
-                  <option value="cascade">Cascada · ASR → T2TT → TTS</option>
+                  <option value="local">Rápido local · Whisper + Opus-MT + Piper (es↔en)</option>
+                  <option value="s2st">SeamlessM4T S2ST directo · /v1/audio/translations</option>
+                  <option value="cascade">SeamlessM4T en cascada · ASR → T2TT → TTS</option>
                 </select>
               </label>
             </div>
@@ -421,7 +422,7 @@
               <label class="check-row">
                 <input id="setFallback" type="checkbox">
                 <span class="toggle-track" aria-hidden="true"></span>
-                <span><strong>Respaldo automático</strong><small>Si falla S2ST, intenta ASR → T2TT → TTS.</small></span>
+                <span><strong>Respaldo automático</strong><small>Si la ruta rápida local falla o el idioma no es español ↔ inglés, usa SeamlessM4T (S2ST y luego cascada).</small></span>
               </label>
               <label class="check-row">
                 <input id="setSubtitles" type="checkbox">

@@ -1,0 +1,5 @@
+# Entorno independiente de Piper/Whisper. PyTorch se instala desde su índice CPU.
+coqui-tts==0.29.0
+torch==2.9.1
+torchaudio==2.9.1
+torchcodec==0.8.1

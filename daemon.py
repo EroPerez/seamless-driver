@@ -21,6 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+import local_pipeline
 from audio_bridge import AudioBridge, AudioBridgeError
 from seamless_driver import ConfigStore, SeamlessDriver, SeamlessError, validate_config
 from virtual_audio import VirtualAudioManager
@@ -127,6 +128,7 @@ class DaemonContext:
             "bridge": self.bridge.snapshot(),
             "devices": audio_state["devices"],
             "virtual": audio_state["virtual"],
+            "local": local_pipeline.status(),
         }
 
     def start_housekeeping(self) -> None:
@@ -415,6 +417,7 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         bridge.stop()
         context.stop_housekeeping()
+        local_pipeline.close_default_pipeline()
         try:
             audio.teardown()
         except Exception:
