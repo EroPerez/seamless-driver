@@ -361,8 +361,8 @@
         <form id="settingsForm" class="settings-form" novalidate>
           <section class="settings-group">
             <div class="group-head">
-              <h2>Conexión</h2>
-              <p>Servidor SeamlessM4T que actúa como motor de traducción.</p>
+              <h2>Servidor principal</h2>
+              <p>Se usa en las funciones que no tengan un endpoint propio.</p>
             </div>
             <div class="settings-fields">
               <label class="field wide">
@@ -385,6 +385,18 @@
                 <div class="health-detail" id="healthDetail">Sin comprobar todavía.</div>
               </div>
             </div>
+          </section>
+
+          <section class="settings-group">
+            <div class="group-head">
+              <h2>Endpoints por función</h2>
+              <p>URL completa, solo el servidor o una ruta como /v1/translate. Vacía usa el servidor principal.</p>
+              <div class="preset-actions">
+                <button class="ghost-btn" type="button" data-preset="seamless">Todo en el servidor principal</button>
+                <button class="ghost-btn" type="button" data-preset="gufo">Detectar Gufo</button>
+              </div>
+            </div>
+            <div id="endpointFields"></div>
           </section>
 
           <section class="settings-group">

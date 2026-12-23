@@ -29,11 +29,16 @@ from pathlib import Path
 from typing import Any
 
 from seamless_driver import (
+    ENDPOINT_FORMATS,
+    ENDPOINT_NAMES,
+    ENDPOINT_PRESETS,
+    FORMAT_NAMES,
     LANGUAGES,
     ConfigStore,
     SeamlessDriver,
     SeamlessError,
     TurnResult,
+    detect_gufo,
     validate_config,
 )
 
@@ -152,6 +157,19 @@ class SeamlessHandler(BaseHTTPRequestHandler):
                 self._json({"config": self.store.get()})
             elif parsed.path == "/api/languages":
                 self._json({"languages": LANGUAGES})
+            elif parsed.path == "/api/endpoints/gufo":
+                self._json(detect_gufo())
+            elif parsed.path == "/api/endpoints":
+                self._json({
+                    "functions": {
+                        op: {
+                            "name": ENDPOINT_NAMES[op],
+                            "formats": {name: FORMAT_NAMES[name] for name in formats},
+                        }
+                        for op, formats in ENDPOINT_FORMATS.items()
+                    },
+                    "presets": {"seamless": ENDPOINT_PRESETS["seamless"]},
+                })
             elif parsed.path == "/api/health":
                 self._health()
             else:
@@ -230,7 +248,7 @@ class SeamlessHandler(BaseHTTPRequestHandler):
         cfg = self.store.get()
         if override:
             candidate = dict(cfg)
-            for key in ("base_url", "timeout_s", "api_key"):
+            for key in ("base_url", "timeout_s", "api_key", "endpoints"):
                 if key in override:
                     candidate[key] = override[key]
             try:
@@ -238,24 +256,8 @@ class SeamlessHandler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 raise ApiError(str(exc)) from exc
         driver = SeamlessDriver.from_config(cfg)
-        try:
-            health = driver.health()
-            self._json(
-                {
-                    "ok": True,
-                    "base_url": driver.base_url,
-                    "health": health,
-                }
-            )
-        except SeamlessError as exc:
-            self._json(
-                {
-                    "ok": False,
-                    "base_url": driver.base_url,
-                    "error": str(exc),
-                },
-                502,
-            )
+        report = driver.health_report()
+        self._json(report, 200 if report["ok"] else 502)
 
     def _post_health(self) -> None:
         override: dict[str, Any] = {}
@@ -380,7 +382,7 @@ class SeamlessHandler(BaseHTTPRequestHandler):
             fallback=bool(cfg["fallback"]),
             subtitles=False,
         )
-        has_text = bool(result.source_text or result.translated_text)
+        has_text = bool(result.source_text and result.translated_text)
         self._json(
             {
                 "audio_base64": base64.b64encode(result.audio).decode("ascii"),
@@ -410,6 +412,8 @@ class SeamlessHandler(BaseHTTPRequestHandler):
             source_lang=source,
             target_lang=target,
             filename="turno.wav",
+            # El S2ST de Gufo ya devuelve el texto traducido.
+            translated_text=self._query_one("translated_text", ""),
         )
         self._json(
             {

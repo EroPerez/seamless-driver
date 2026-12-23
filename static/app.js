@@ -51,6 +51,7 @@
   };
 
   let config = { ...FALLBACK_CONFIG };
+  let endpointSpec = null; // funciones, formatos y perfiles que publica el servidor
   let textEndpoint = "translate";
   let selectedFile = null;
   let previewPlayback = null;
@@ -207,6 +208,70 @@
     return config;
   }
 
+  async function loadEndpointSpec() {
+    const res = await fetch("/api/endpoints");
+    if (!res.ok) throw await responseError(res);
+    endpointSpec = await res.json();
+    const root = $("endpointFields");
+    root.replaceChildren();
+    for (const [op, spec] of Object.entries(endpointSpec.functions)) {
+      const block = makeEl("fieldset", "endpoint-block");
+      block.appendChild(makeEl("legend", "", spec.name));
+      const grid = makeEl("div", "settings-fields");
+      const addField = (key, label, input) => {
+        const field = makeEl("label", key === "url" ? "field wide" : "field");
+        field.appendChild(makeEl("span", "", label));
+        input.id = `endpoint-${op}-${key}`;
+        field.appendChild(input);
+        grid.appendChild(field);
+      };
+      const textInput = (type = "text") => {
+        const input = makeEl("input");
+        input.type = type;
+        input.autocomplete = "off";
+        input.spellcheck = false;
+        return input;
+      };
+      const url = textInput();
+      url.placeholder = "Servidor principal";
+      addField("url", "URL o ruta", url);
+      const format = makeEl("select");
+      for (const [value, label] of Object.entries(spec.formats)) {
+        const option = makeEl("option", "", label);
+        option.value = value;
+        format.appendChild(option);
+      }
+      addField("format", "Formato", format);
+      addField("model", "Modelo (opcional)", textInput());
+      addField("api_key", "API key propia (opcional)", textInput("password"));
+      if (op === "tts") addField("voice", "Voz (Gufo y OpenAI)", textInput());
+      block.appendChild(grid);
+      root.appendChild(block);
+    }
+  }
+
+  function applyEndpoints(endpoints) {
+    for (const [op, entry] of Object.entries(endpoints || {})) {
+      for (const [key, value] of Object.entries(entry)) {
+        const input = $(`endpoint-${op}-${key}`);
+        if (input) input.value = value;
+      }
+    }
+  }
+
+  function collectEndpoints() {
+    const endpoints = {};
+    if (!endpointSpec) return endpoints;
+    for (const op of Object.keys(endpointSpec.functions)) {
+      endpoints[op] = {};
+      for (const key of ["url", "format", "model", "api_key", "voice"]) {
+        const input = $(`endpoint-${op}-${key}`);
+        if (input) endpoints[op][key] = input.value.trim();
+      }
+    }
+    return endpoints;
+  }
+
   function applyConfigToUI() {
     const cfg = config;
     $("langA").value = cfg.language_a;
@@ -225,6 +290,7 @@
     $("setBaseUrl").value = cfg.base_url;
     $("setTimeout").value = cfg.timeout_s;
     $("setApiKey").value = cfg.api_key || "";
+    applyEndpoints(cfg.endpoints);
     $("setLangA").value = cfg.language_a;
     $("setLangB").value = cfg.language_b;
     $("setSpeakerA").value = cfg.speaker_a;
@@ -259,7 +325,7 @@
         cfg.pipeline === "local"
           ? "Whisper + Opus-MT + Piper"
           : cfg.pipeline === "s2st"
-            ? "/v1/audio/translations"
+            ? "Voz a voz directa"
             : "ASR → T2TT → TTS";
     }
     updateLanguageLabels();
@@ -390,6 +456,7 @@
         base_url: $("setBaseUrl").value.trim(),
         timeout_s: Number($("setTimeout").value),
         api_key: $("setApiKey").value.trim(),
+        endpoints: collectEndpoints(),
         language_a: normalizeLang($("setLangA").value),
         language_b: normalizeLang($("setLangB").value),
         speaker_a: Number($("setSpeakerA").value),
@@ -427,6 +494,28 @@
       }
     });
 
+    document.querySelectorAll("[data-preset]").forEach((button) => {
+      button.addEventListener("click", async () => {
+        if (!endpointSpec) return;
+        if (button.dataset.preset !== "gufo") {
+          applyEndpoints(endpointSpec.presets[button.dataset.preset]);
+          return;
+        }
+        button.disabled = true;
+        try {
+          const res = await fetch("/api/endpoints/gufo");
+          if (!res.ok) throw await responseError(res);
+          const data = await res.json();
+          if (data.detected.length) applyEndpoints(data.endpoints);
+          showToast(data.message, data.detected.length ? "success" : "error");
+        } catch (err) {
+          showToast(`No se pudo buscar Gufo: ${err.message}`, "error");
+        } finally {
+          button.disabled = false;
+        }
+      });
+    });
+
     $("testConnBtn").addEventListener("click", async () => {
       const detail = $("healthDetail");
       detail.className = "health-detail";
@@ -441,6 +530,7 @@
             base_url: $("setBaseUrl").value.trim(),
             timeout_s: Number($("setTimeout").value),
             api_key: $("setApiKey").value.trim(),
+            endpoints: collectEndpoints(),
           }),
         });
         const data = await res.json();
@@ -450,7 +540,7 @@
       } catch (err) {
         detail.classList.add("is-error");
         detail.textContent = `Sin conexión: ${err.message}`;
-        setConnPill("offline", "Sin conexión", `No se pudo conectar con ${$("setBaseUrl").value.trim()}`);
+        setConnPill("offline", "Sin conexión", err.message);
         showToast(`Sin conexión: ${err.message}`, "error");
       } finally {
         button.disabled = false;
@@ -476,16 +566,16 @@
       const modalities = Array.isArray(health.modalities) ? health.modalities.join(" · ") : "";
       setConnPill(
         "online",
-        `M4T ${health.version || "ok"}`,
-        `${health.model_name || "SeamlessM4T"} · ${health.status || "ok"} · ${data.base_url}`
+        health.model_name ? `M4T ${health.version || "ok"}` : "Conectado",
+        (data.endpoints || []).map((item) => `${item.name}: ${item.url}`).join("\n") || data.base_url
       );
       if (detail) {
         detail.className = "health-detail is-ok";
         detail.textContent = [
-          health.model_name || "modelo cargado",
+          health.model_name || "servidores conectados",
           health.status || "ok",
-          modalities || "sin modalidades",
-        ].join(" · ");
+          modalities,
+        ].filter(Boolean).join(" · ");
       }
     } else if (data) {
       const error = data.error || "sin respuesta";
@@ -1253,7 +1343,7 @@
     });
 
     if (data.needs_transcript && config.subtitles) {
-      fetchTranscript(entry, blob, sourceLang, targetLang);
+      fetchTranscript(entry, blob, sourceLang, targetLang, data.translated_text);
     }
     if (Array.isArray(data.warnings) && data.warnings.length) {
       entry.showWarnings(data.warnings);
@@ -1279,8 +1369,9 @@
     updateRouteUI();
   }
 
-  async function fetchTranscript(entry, audioBlob, sourceLang, targetLang) {
+  async function fetchTranscript(entry, audioBlob, sourceLang, targetLang, translatedText = "") {
     const params = new URLSearchParams({ source_lang: sourceLang, target_lang: targetLang });
+    if (translatedText) params.set("translated_text", translatedText);
     entry.setOriginalText("Transcribiendo…", true);
     entry.setTranslatedText("Traduciendo…", true);
     try {
@@ -1803,6 +1894,11 @@
     bindVoice();
     bindSettings();
     $("textOutput").classList.add("is-empty");
+    try {
+      await loadEndpointSpec();
+    } catch (err) {
+      showToast(`No se pudieron cargar los endpoints: ${err.message}`, "error");
+    }
     await loadConfig();
     await Promise.all([refreshHealth(false), refreshDevices(false)]);
     setInterval(() => refreshHealth(false), 15000);

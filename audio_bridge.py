@@ -857,7 +857,7 @@ class AudioBridge:
                 with self._lock:
                     self._last_latency[side] = latency
                     self._side_errors[side] = ""
-                has_text = bool(result.source_text or result.translated_text)
+                has_text = bool(result.source_text and result.translated_text)
                 needs_subtitles = bool(cfg.get("subtitles", True)) and not has_text
                 self._update_event(
                     event_id,
@@ -878,7 +878,7 @@ class AudioBridge:
                         if executor is not None:
                             executor.submit(
                                 self._finish_subtitles, driver, wav, event_id,
-                                source_lang, target_lang,
+                                source_lang, target_lang, result.translated_text,
                             )
                         else:
                             self._update_event(event_id, status="done")
@@ -959,10 +959,14 @@ class AudioBridge:
         event_id: int,
         source_lang: str,
         target_lang: str,
+        translated_text: str = "",
     ) -> None:
+        # El S2ST de Gufo ya devuelve el texto traducido; solo falta el original.
+        known = {"translated_text": translated_text} if translated_text else {}
         try:
             source_text, translated_text = driver.transcribe_turn(
-                wav, source_lang=source_lang, target_lang=target_lang, filename="turno.wav"
+                wav, source_lang=source_lang, target_lang=target_lang, filename="turno.wav",
+                **known,
             )
             self._update_event(
                 event_id,

@@ -1947,3 +1947,21 @@ button:disabled {
     scroll-behavior: auto !important;
   }
 }
+
+.preset-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.endpoint-block {
+  margin: 0 0 18px;
+  padding: 0;
+  border: 0;
+}
+
+.endpoint-block legend {
+  margin-bottom: 8px;
+  font-weight: 600;
+}

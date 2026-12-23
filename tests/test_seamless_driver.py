@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import base64
+import contextlib
+import io
 import json
 import struct
 import sys
@@ -19,9 +21,12 @@ sys.path.insert(0, str(ROOT))
 
 import app as app_module  # noqa: E402
 from seamless_driver import (  # noqa: E402
+    ENDPOINT_PRESETS,
     ConfigStore,
     SeamlessDriver,
     SeamlessError,
+    cli,
+    detect_gufo,
     validate_config,
 )
 
@@ -297,6 +302,220 @@ class ConfigTests(unittest.TestCase):
         cfg = validate_config({"language_a": "fra"})
         self.assertEqual(cfg["language_a"], "fra")
         self.assertEqual(cfg["language_b"], "eng")
+
+
+class FakeGufoHandler(FakeSeamlessHandler):
+    """Contrato observado en Gufo 0.44 y en tools/seamless_server."""
+
+    calls: list = []
+
+    def do_GET(self):  # noqa: N802
+        self._json({"status": "ok"})
+
+    def do_POST(self):  # noqa: N802
+        body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+        type(self).calls.append((self.path, self.headers.get("Authorization"), body))
+        if self.path == "/v1/audio/speech-to-speech":
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/wav")
+            self.send_header("X-Text", "See%20you%2C%20Jos%C3%A9")
+            self.send_header("Content-Length", str(len(WAV)))
+            self.end_headers()
+            self.wfile.write(WAV)
+        elif self.path == "/v1/audio/transcriptions":
+            self._json({"text": "Hasta luego, José"})
+        elif self.path == "/v1/chat/completions":
+            sent = json.loads(body)
+            if sent["model"] == "strict" and {"chat_template_kwargs", "response_format"} & set(sent):
+                self._json({"error": {"message": "campo desconocido"}}, 400)
+            elif sent["model"] == "json":
+                self._json({"choices": [{"message": {
+                    "content": '{"translation": "See you, José"}'}}]})
+            elif sent["model"] == "cortado":
+                self._json({"choices": [{"message": {"content": '{"translation": "See'}}]})
+            else:
+                self._json({"choices": [{"message": {
+                    "content": "<think>mmm</think>\nSee you, José"}}]})
+        elif self.path == "/v1/audio/speech":
+            voice = json.loads(body)["voice"]
+            if ":" in voice:
+                self._json({"error": {"message": "unsupported voice"}}, 400)
+            else:
+                self._audio()
+        else:
+            self._json({"error": {"message": "unknown endpoint"}}, 404)
+
+
+class EndpointTests(unittest.TestCase):
+    def setUp(self):
+        FakeGufoHandler.calls = []
+        self.server, _ = start_server(FakeGufoHandler)
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.url = f"http://127.0.0.1:{self.server.server_port}"
+
+    def gufo(self, **changes):
+        endpoints = {
+            op: {**entry, "url": self.url} for op, entry in ENDPOINT_PRESETS["gufo"].items()
+        }
+        for op, values in changes.items():
+            endpoints[op].update(values)
+        return endpoints
+
+    def test_gufo_s2st_uses_its_fields_and_returned_text(self):
+        driver = SeamlessDriver("http://127.0.0.1:1", endpoints=self.gufo())
+        result = driver.converse(
+            WAV, source_lang="spa", target_lang="fra", speaker_id=7, pipeline="s2st"
+        )
+        self.assertEqual(result.source_text, "Hasta luego, José")
+        self.assertEqual(result.translated_text, "See you, José")
+        calls = {path: body for path, _, body in FakeGufoHandler.calls}
+        s2st = calls["/v1/audio/speech-to-speech"]
+        self.assertIn(b'name="language"\r\n\r\nfra\r\n', s2st)
+        self.assertIn(b'name="speaker"\r\n\r\n7\r\n', s2st)
+        self.assertNotIn(b"target_lang", s2st)
+        self.assertNotIn("/v1/chat/completions", calls)
+
+    def test_gufo_cascade_payloads(self):
+        driver = SeamlessDriver("http://127.0.0.1:1", endpoints=self.gufo())
+        result = driver.converse(WAV, source_lang="spa", target_lang="eng", pipeline="cascade")
+        self.assertEqual(result.translated_text, "See you, José")
+        calls = {path: body for path, _, body in FakeGufoHandler.calls}
+        self.assertIn(b"seamless-m4t-v2", calls["/v1/audio/transcriptions"])
+        self.assertEqual(json.loads(calls["/v1/audio/speech"]), {
+            "model": "seamless-m4t-v2-tts", "input": "See you, José",
+            "response_format": "wav", "voice": "same", "language": "eng",
+        })
+
+    def test_chat_reads_only_the_translation(self):
+        driver = SeamlessDriver(self.url, endpoints=self.gufo(translate={"model": "json"}))
+        self.assertEqual(driver.translate_text("Hasta luego", "spa", "eng"), "See you, José")
+        sent = json.loads(FakeGufoHandler.calls[-1][2])
+        self.assertEqual(sent["response_format"]["type"], "json_schema")
+        with self.assertRaises(SeamlessError):
+            SeamlessDriver(
+                self.url, endpoints=self.gufo(translate={"model": "cortado"})
+            ).translate_text("Hasta luego", "spa", "eng")
+
+    def test_chat_retries_without_extra_fields(self):
+        driver = SeamlessDriver(
+            "http://127.0.0.1:1", endpoints=self.gufo(translate={"model": "strict"})
+        )
+        self.assertEqual(driver.translate_text("Hasta luego", "spa", "eng"), "See you, José")
+        self.assertEqual(len(FakeGufoHandler.calls), 2)
+
+    def test_openai_formats(self):
+        driver = SeamlessDriver("http://127.0.0.1:1", endpoints=self.gufo(
+            asr={"format": "openai"}, tts={"format": "openai", "voice": "nova"}))
+        driver.transcribe(WAV, language="spa")
+        driver.synthesize("Hola", target_lang="spa")
+        self.assertIn(b'name="language"\r\n\r\nes\r\n', FakeGufoHandler.calls[0][2])
+        speech = json.loads(FakeGufoHandler.calls[1][2])
+        self.assertEqual(speech["voice"], "nova")
+        self.assertNotIn("language", speech)
+
+    def test_main_key_is_not_sent_to_other_servers(self):
+        other = SeamlessDriver("http://127.0.0.1:1", api_key="principal", endpoints=self.gufo())
+        other.transcribe(WAV)
+        same = SeamlessDriver(self.url, api_key="principal", endpoints=self.gufo())
+        same.transcribe(WAV)
+        own = SeamlessDriver(
+            "http://127.0.0.1:1", api_key="principal", endpoints=self.gufo(asr={"api_key": "propia"})
+        )
+        own.transcribe(WAV)
+        self.assertEqual(
+            [auth for _, auth, _ in FakeGufoHandler.calls],
+            [None, "Bearer principal", "Bearer propia"],
+        )
+
+    def test_health_report_ignores_unused_main_server(self):
+        report = SeamlessDriver("http://127.0.0.1:1", endpoints=self.gufo()).health_report()
+        self.assertTrue(report["ok"])
+        partial = SeamlessDriver(
+            "http://127.0.0.1:1", timeout=2, endpoints=self.gufo(tts={"url": ""})
+        ).health_report()
+        self.assertFalse(partial["ok"])
+        self.assertEqual([i["op"] for i in partial["endpoints"] if not i["ok"]], ["tts"])
+
+    def test_detect_gufo_assigns_only_what_is_served(self):
+        def serve(replies):
+            class Handler(FakeSeamlessHandler):
+                def do_GET(self):  # noqa: N802
+                    self._json(replies.get(self.path, {}), 200 if self.path in replies else 404)
+            server, _ = start_server(Handler)
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+            return server.server_port
+
+        def models(*items):
+            return {"/v1/models": {"data": list(items)}}
+
+        llm = serve(models({"id": "gufo/qwen", "owned_by": "gufo"}, {"id": "local", "owned_by": "gufo"}))
+        m4t = serve(models({"id": "seamless-m4t", "owned_by": "facebook"}))
+        other_tts = serve(models({"id": "qwen3-tts", "capability": "audio_tts"}))
+        found = detect_gufo([m4t, other_tts, llm, 1])
+        self.assertEqual(found["detected"], ["translate"])
+        self.assertEqual(found["endpoints"]["translate"]["url"], f"http://127.0.0.1:{llm}")
+        self.assertEqual(found["endpoints"]["translate"]["model"], "local")
+        self.assertEqual(found["endpoints"]["s2st"], ENDPOINT_PRESETS["seamless"]["s2st"])
+
+        asr = serve(models({"id": "seamless-m4t-v2", "capability": "audio_asr"}))
+        tts = serve(models({"id": "seamless-m4t-v2-tts", "capability": "audio_tts"}))
+        s2st = serve({"/v1/languages": {"speech": ["eng"]}})
+        found = detect_gufo([llm, asr, tts, s2st])
+        self.assertEqual(set(found["detected"]), {"translate", "asr", "tts", "s2st"})
+        self.assertNotIn("cascada", found["message"])
+        self.assertIn("cascada", detect_gufo([llm, asr, tts])["message"])
+        self.assertNotIn("cascada", detect_gufo([llm])["message"])
+        validate_config({"endpoints": found["endpoints"]})
+        self.assertEqual(detect_gufo([1])["detected"], [])
+
+    def test_url_resolution(self):
+        for url, expected in (
+            ("", "http://base:1/v1/audio/speech"),
+            ("/voz", "http://base:1/voz"),
+            ("http://otro:2", "http://otro:2/v1/audio/speech"),
+            ("http://otro:2/", "http://otro:2/v1/audio/speech"),
+            ("https://otro/api/v1", "https://otro/api/v1/audio/speech"),
+            ("http://otro:2/tts?x=1", "http://otro:2/tts?x=1"),
+        ):
+            driver = SeamlessDriver("http://base:1", endpoints={"tts": {"url": url}})
+            self.assertEqual(driver._endpoint("tts")["url"], expected, url)
+
+    def test_config_partial_update_validation_and_recovery(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "config.json"
+            path.write_text(json.dumps({"language_a": "fra"}), encoding="utf-8")
+            store = ConfigStore(path)
+            self.assertEqual(store.get()["endpoints"], ENDPOINT_PRESETS["seamless"])
+            store.update({"endpoints": {"asr": {"url": self.url, "format": "gufo"}}})
+            store.update({"endpoints": {"asr": {"model": "otro"}}})
+            asr = ConfigStore(path).get()["endpoints"]["asr"]
+            self.assertEqual((asr["url"], asr["format"], asr["model"]), (self.url, "gufo", "otro"))
+            store.get()["endpoints"]["asr"]["model"] = "no debe filtrarse"
+            self.assertEqual(store.get()["endpoints"]["asr"]["model"], "otro")
+            for bad in (
+                {"otra": {}}, {"asr": {"campo": 1}}, {"asr": {"format": "chat"}},
+                {"tts": {"url": "ftp://x"}}, {"tts": {"url": "http://x:puerto"}}, [],
+            ):
+                with self.assertRaises(ValueError, msg=str(bad)):
+                    store.update({"endpoints": bad})
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            raw["endpoints"]["asr"]["format"] = "inventado"
+            path.write_text(json.dumps(raw), encoding="utf-8")
+            with contextlib.redirect_stderr(io.StringIO()):
+                recovered = ConfigStore(path).get()
+            self.assertEqual(recovered["language_a"], "fra")
+            self.assertEqual(recovered["endpoints"], ENDPOINT_PRESETS["seamless"])
+
+    def test_cli_sets_nested_endpoint(self):
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+            path = Path(tmp) / "config.json"
+            self.assertEqual(cli([
+                "--config", str(path), "config", "set",
+                f"endpoints.tts.url={self.url}", "endpoints.tts.format=gufo",
+            ]), 0)
+            self.assertEqual(ConfigStore(path).get()["endpoints"]["tts"]["format"], "gufo")
 
 
 class AppTests(unittest.TestCase):

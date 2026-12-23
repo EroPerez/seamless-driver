@@ -28,7 +28,15 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
-from seamless_driver import LANGUAGES  # noqa: E402
+from seamless_driver import (  # noqa: E402
+    ENDPOINT_FORMATS,
+    ENDPOINT_NAMES,
+    ENDPOINT_PRESETS,
+    FORMAT_NAMES,
+    LANGUAGES,
+    clean_endpoint_url,
+    resolve_endpoint_url,
+)
 from local_pipeline import local_pair_supported  # noqa: E402
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -450,13 +458,28 @@ class SeamlessDesktopApp(Adw.Application):
         self._spawned_proc: subprocess.Popen[bytes] | None = None
         self._next_daemon_attempt = 0.0
         self._threads_started = False
+        self._code_version = self._installed_version()
+        self.restart_requested = False
 
         self.connect("activate", self._on_activate)
         self.connect("shutdown", self._on_shutdown)
 
     # -- ciclo de vida ---------------------------------------------------------
 
+    @staticmethod
+    def _installed_version() -> int:
+        try:
+            return Path(__file__).stat().st_mtime_ns
+        except OSError:
+            return 0
+
     def _on_activate(self, _app: Adw.Application) -> None:
+        # Cerrar la ventana solo la oculta: sin esto, reabrir la app tras una
+        # actualización seguiría mostrando la versión anterior.
+        if self.window is not None and self._installed_version() != self._code_version:
+            self.restart_requested = True
+            self.quit()
+            return
         if self.window is None:
             self._build_css()
             self._build_window()
@@ -632,7 +655,7 @@ class SeamlessDesktopApp(Adw.Application):
             wrap=True,
             xalign=0.0,
         )
-        self.hero_api_label = _label("API SeamlessM4T: comprobando…", css="muted", xalign=0.0)
+        self.hero_api_label = _label("Servidores de voz: comprobando…", css="muted", xalign=0.0)
         hero_text.append(self.hero_title)
         hero_text.append(self.hero_desc)
         hero_text.append(self.hero_api_label)
@@ -856,7 +879,7 @@ class SeamlessDesktopApp(Adw.Application):
         self.sys_service_error.set_visible(False)
         service_card.append(self.sys_service_error)
         service_actions = _box(Gtk.Orientation.HORIZONTAL, 10)
-        self.check_health_button = Gtk.Button.new_with_label("Comprobar API SeamlessM4T")
+        self.check_health_button = Gtk.Button.new_with_label("Comprobar servidores")
         self.check_health_button.connect("clicked", self._on_check_health)
         self.refresh_devices_button = Gtk.Button.new_with_label("Actualizar dispositivos")
         self.refresh_devices_button.connect("clicked", self._on_refresh_devices)
@@ -911,13 +934,13 @@ class SeamlessDesktopApp(Adw.Application):
         content.append(local_card)
 
         api_card = _box(spacing=8, css="card")
-        api_card.append(_label("API SeamlessM4T", css="section-title", xalign=0.0))
+        api_card.append(_label("Servidores de voz", css="section-title", xalign=0.0))
         self.sys_health_label = _label("Comprobando…", wrap=True, xalign=0.0)
         api_card.append(self.sys_health_label)
         api_card.append(
             _label(
                 "El modo rápido procesa la voz en este equipo. Las rutas SeamlessM4T "
-                "y el respaldo envían el audio al servidor configurado en Ajustes.",
+                "y el respaldo envían el audio a los endpoints configurados en Ajustes.",
                 css="muted",
                 wrap=True,
                 xalign=0.0,
@@ -970,20 +993,166 @@ class SeamlessDesktopApp(Adw.Application):
         row.connect("notify::value", self._on_setting_changed)
         return row
 
+    def _build_endpoints_group(self) -> Adw.PreferencesGroup:
+        group = Adw.PreferencesGroup()
+        group.set_title("Endpoints por función")
+        group.set_description(
+            "Elige el servidor y el formato de cada función. La URL puede ser completa, "
+            "solo el servidor, o una ruta como /v1/translate; vacía usa el servidor principal."
+        )
+        preset_row = Adw.ActionRow()
+        preset_row.set_title("Rellenar automáticamente")
+        preset_row.set_subtitle(
+            "Detecta lo que sirve Gufo (también con strix-serve) o vuelve al servidor principal."
+        )
+        for label, handler in (
+            ("Restablecer", self._on_endpoints_reset),
+            ("Detectar Gufo", self._on_detect_gufo),
+        ):
+            button = Gtk.Button.new_with_label(label)
+            button.set_valign(Gtk.Align.CENTER)
+            button.connect("clicked", handler)
+            preset_row.add_suffix(button)
+        group.add(preset_row)
+
+        self.endpoint_rows: dict[str, dict[str, Any]] = {}
+        for op, formats in ENDPOINT_FORMATS.items():
+            expander = Adw.ExpanderRow()
+            expander.set_title(ENDPOINT_NAMES[op])
+            expander.set_subtitle_lines(2)
+            url = Adw.EntryRow()
+            url.set_title("URL o ruta")
+            fmt = Adw.ComboRow()
+            fmt.set_title("Formato de la petición")
+            fmt.set_model(Gtk.StringList.new([FORMAT_NAMES[name] for name in formats]))
+            model = Adw.EntryRow()
+            model.set_title("Modelo (vacío = el habitual del formato)")
+            api_key = Adw.PasswordEntryRow()
+            api_key.set_title("Clave de API de este endpoint (opcional)")
+            rows: dict[str, Any] = {
+                "expander": expander, "url": url, "format": fmt,
+                "model": model, "api_key": api_key,
+            }
+            if op == "tts":
+                voice = Adw.EntryRow()
+                voice.set_title("Voz (solo formatos Gufo y OpenAI)")
+                rows["voice"] = voice
+            for key, row in rows.items():
+                if key == "expander":
+                    continue
+                row.connect(
+                    "notify::selected" if key == "format" else "changed",
+                    self._on_endpoint_changed,
+                )
+                expander.add_row(row)
+            self.endpoint_rows[op] = rows
+            group.add(expander)
+        return group
+
+    def _on_endpoint_changed(self, *_args: Any) -> None:
+        if self._loading:
+            return
+        self._render_endpoint_rows()
+        self._schedule_save()
+
+    def _on_endpoints_reset(self, _button: Gtk.Button) -> None:
+        self._replace_endpoints(ENDPOINT_PRESETS["seamless"])
+
+    def _on_detect_gufo(self, button: Gtk.Button) -> None:
+        button.set_sensitive(False)
+
+        def success(result: dict[str, Any]) -> None:
+            button.set_sensitive(True)
+            if result.get("detected"):
+                self._replace_endpoints(result["endpoints"])
+            self._toast(str(result.get("message") or ""), 6)
+
+        def error(exc: Exception) -> None:
+            button.set_sensitive(True)
+            self._toast(f"No se pudo buscar Gufo: {exc}", 5)
+
+        self._run_async(
+            lambda: self.client.request("GET", "/api/endpoints/gufo", timeout=6.0),
+            success,
+            error,
+        )
+
+    def _replace_endpoints(self, endpoints: dict[str, Any]) -> None:
+        self._loading = True
+        try:
+            self._load_endpoints(endpoints)
+        finally:
+            self._loading = False
+        self._schedule_save()
+
+    def _load_endpoints(self, endpoints: dict[str, Any]) -> None:
+        for op, rows in self.endpoint_rows.items():
+            entry = endpoints.get(op) or {}
+            for key, row in rows.items():
+                if key == "format":
+                    formats = list(ENDPOINT_FORMATS[op])
+                    name = entry.get("format")
+                    row.set_selected(formats.index(name) if name in formats else 0)
+                elif key != "expander":
+                    row.set_text(str(entry.get(key) or ""))
+        self._render_endpoint_rows()
+
+    @staticmethod
+    def _checked_url(row: Adw.EntryRow, previous: str, *, allow_path: bool = True) -> str:
+        """Marca una URL a medio escribir y conserva la última válida."""
+        text = row.get_text().strip()
+        try:
+            value = clean_endpoint_url(text)
+            if not allow_path and not value.startswith("http"):
+                raise ValueError
+        except ValueError:
+            row.add_css_class("error")
+            return previous
+        row.remove_css_class("error")
+        return value
+
+    def _collect_endpoints(self) -> dict[str, dict[str, str]]:
+        saved = self.config.get("endpoints") or {}
+        result: dict[str, dict[str, str]] = {}
+        for op, rows in self.endpoint_rows.items():
+            entry = {
+                key: row.get_text().strip()
+                for key, row in rows.items()
+                if key not in ("expander", "format", "url")
+            }
+            formats = list(ENDPOINT_FORMATS[op])
+            entry["format"] = formats[min(rows["format"].get_selected(), len(formats) - 1)]
+            entry["url"] = self._checked_url(
+                rows["url"], str((saved.get(op) or {}).get("url") or "")
+            )
+            result[op] = entry
+        return result
+
+    def _render_endpoint_rows(self) -> None:
+        base_url = self._checked_url(
+            self.row_base_url, str(self.config.get("base_url") or ""), allow_path=False
+        ).rstrip("/")
+        for op, entry in self._collect_endpoints().items():
+            rows = self.endpoint_rows[op]
+            url = resolve_endpoint_url(base_url, op, entry)
+            rows["expander"].set_subtitle(
+                GLib.markup_escape_text(f"{url} · {FORMAT_NAMES[entry['format']]}")
+            )
+
     def _build_settings_page(self) -> Gtk.Widget:
         self._loading = True
         page = Adw.PreferencesPage()
 
         # Servidor
         server_group = Adw.PreferencesGroup()
-        server_group.set_title("Servidor SeamlessM4T")
+        server_group.set_title("Servidor principal")
         server_group.set_description(
-            "La app solo se conecta con esta API; por defecto apunta al servidor local."
+            "Se usa en todas las funciones que no tengan un endpoint propio más abajo."
         )
         self.row_base_url = Adw.EntryRow()
         self.row_base_url.set_title("URL base")
         self.row_base_url.set_text("http://127.0.0.1:8081")
-        self.row_base_url.connect("changed", self._on_setting_changed)
+        self.row_base_url.connect("changed", self._on_endpoint_changed)
         self.row_api_key = Adw.PasswordEntryRow()
         self.row_api_key.set_title("Clave de API (opcional)")
         self.row_api_key.connect("changed", self._on_setting_changed)
@@ -994,6 +1163,7 @@ class SeamlessDesktopApp(Adw.Application):
         server_group.add(self.row_api_key)
         server_group.add(self.row_timeout)
         page.add(server_group)
+        page.add(self._build_endpoints_group())
 
         # Idiomas y voces
         lang_group = Adw.PreferencesGroup()
@@ -1392,6 +1562,7 @@ class SeamlessDesktopApp(Adw.Application):
         try:
             self.row_base_url.set_text(str(cfg.get("base_url") or ""))
             self.row_api_key.set_text(str(cfg.get("api_key") or ""))
+            self._load_endpoints(cfg.get("endpoints") or {})
             self.row_timeout.set_value(float(cfg.get("timeout_s", 120)))
             for row, code in (
                 (self.row_lang_a, str(cfg.get("language_a") or "spa")),
@@ -1496,7 +1667,10 @@ class SeamlessDesktopApp(Adw.Application):
 
     def _collect_config(self) -> dict[str, Any]:
         cfg = dict(self.config)
-        cfg["base_url"] = self.row_base_url.get_text().strip()
+        cfg["base_url"] = self._checked_url(
+            self.row_base_url, str(self.config.get("base_url") or ""), allow_path=False
+        )
+        cfg["endpoints"] = self._collect_endpoints()
         cfg["api_key"] = self.row_api_key.get_text().strip()
         cfg["timeout_s"] = int(round(self.row_timeout.get_value()))
         selected_a = self.row_lang_a.get_selected()
@@ -1542,6 +1716,10 @@ class SeamlessDesktopApp(Adw.Application):
         )
         return cfg
 
+    def _has_invalid_url(self) -> bool:
+        rows = [self.row_base_url, *(item["url"] for item in self.endpoint_rows.values())]
+        return any(row.has_css_class("error") for row in rows)
+
     def _save_config_debounced(self) -> bool:
         self._save_timeout_id = 0
         if not self.daemon_connected:
@@ -1559,7 +1737,10 @@ class SeamlessDesktopApp(Adw.Application):
             updated = result.get("config")
             if isinstance(updated, dict):
                 self.config = dict(updated)
-            self._set_save_status("Guardado")
+            if self._has_invalid_url():
+                self._set_save_status("Hay una URL no válida sin guardar", error=True)
+            else:
+                self._set_save_status("Guardado")
             self._health_wake.set()
             if self.state is not None:
                 self._render_bridge(self._last_bridge, self.config)
@@ -1713,7 +1894,7 @@ class SeamlessDesktopApp(Adw.Application):
         self.hero_desc.set_text(
             "Iniciando o reconectando con el servicio local de Seamless Driver…"
         )
-        self.hero_api_label.set_text("API SeamlessM4T: sin comprobar")
+        self.hero_api_label.set_text("Servidores de voz: sin comprobar")
         self.hero_error_label.set_text("")
         self.hero_error_label.set_visible(False)
         self.bridge_button.set_label("Iniciar puente")
@@ -1763,38 +1944,40 @@ class SeamlessDesktopApp(Adw.Application):
 
     def _render_health(self) -> None:
         if self.health_checking:
-            self.hero_api_label.set_text("API SeamlessM4T: comprobando…")
+            self.hero_api_label.set_text("Servidores de voz: comprobando…")
             self.sys_health_label.set_text("Comprobando conexión…")
             self.sys_health_label.remove_css_class("error-text")
             return
         health = self.health
         if not self.daemon_connected and health is None:
-            self.hero_api_label.set_text("API SeamlessM4T: sin comprobar")
+            self.hero_api_label.set_text("Servidores de voz: sin comprobar")
             if self.window:
                 self.sys_health_label.set_text("Sin conexión con el servicio local")
             return
         if health is None:
-            self.hero_api_label.set_text("API SeamlessM4T: comprobando…")
+            self.hero_api_label.set_text("Servidores de voz: comprobando…")
             if self.window:
                 self.sys_health_label.set_text("Comprobando conexión…")
             return
         if health.get("ok"):
             data = health.get("health") or {}
-            version = data.get("version") or "?"
-            model = data.get("model_name") or "SeamlessM4T"
-            loaded = data.get("model_loaded", True)
-            status_text = "modelo cargado" if loaded else "modelo sin cargar"
-            self.hero_api_label.set_text(f"API SeamlessM4T: conectada · {model} v{version}")
-            self.sys_health_label.set_text(
-                f"Conectada a {health.get('base_url') or self.config.get('base_url', '')} · "
-                f"{model} · versión {version} · {status_text}."
-            )
+            model = data.get("model_name")
+            details = f" · {model} v{data.get('version') or '?'}" if model else ""
+            if data.get("model_loaded") is False:
+                details += " · modelo sin cargar"
+            self.hero_api_label.set_text(f"Servidores de voz: conectados{details}")
             self.sys_health_label.remove_css_class("error-text")
         else:
-            error = health.get("error") or "sin respuesta"
-            self.hero_api_label.set_text("API SeamlessM4T: sin conexión")
-            self.sys_health_label.set_text(f"Sin conexión: {error}")
+            self.hero_api_label.set_text("Servidores de voz: hay endpoints sin conexión")
             self.sys_health_label.add_css_class("error-text")
+        lines = [
+            f"{item['name']}: {'conectado' if item.get('ok') else item.get('error') or 'sin respuesta'}"
+            f" · {item['url']}"
+            for item in health.get("endpoints") or []
+        ]
+        self.sys_health_label.set_text(
+            "\n".join(lines) or f"Sin conexión: {health.get('error') or 'sin respuesta'}"
+        )
 
     def _render_status_pill(self) -> None:
         if not self.daemon_connected:
@@ -2197,7 +2380,10 @@ class SeamlessDesktopApp(Adw.Application):
 
 def main(argv: list[str] | None = None) -> int:
     app = SeamlessDesktopApp()
-    return int(app.run(argv if argv is not None else sys.argv))
+    status = int(app.run(argv if argv is not None else sys.argv))
+    if app.restart_requested:
+        os.execv(sys.executable, [sys.executable, str(Path(__file__).resolve()), *sys.argv[1:]])
+    return status
 
 
 if __name__ == "__main__":
