@@ -162,6 +162,35 @@ install_local_runtime() {
   echo "Motor rápido local listo (español ↔ inglés, sin conexión)."
 }
 
+# Cerrar la ventana solo la oculta: si no se cierra la interfaz, seguiría abierta
+# con el código anterior.
+close_running_app() {
+  local app_id=io.github.seamlessdriver.App
+  command -v gdbus >/dev/null 2>&1 || return 0
+  running() {
+    [[ "$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+      --method org.freedesktop.DBus.NameHasOwner "$app_id" 2>/dev/null)" == "(true,)" ]]
+  }
+  running || return 0
+  gdbus call --session --dest "$app_id" --object-path "/${app_id//.//}" \
+    --method org.gtk.Actions.Activate quit '[]' '{}' >/dev/null 2>&1 || true
+  for _ in {1..25}; do
+    running || { echo "Se cerró la ventana de Seamless Driver que estaba abierta."; return 0; }
+    sleep 0.2
+  done
+  echo "Aviso: Seamless Driver sigue abierto; ciérralo con Ctrl+Q para ver los cambios." >&2
+}
+
+# Un daemon arrancado por la app (sin systemd) seguiría con el código anterior y
+# ocuparía el puerto del servicio.
+stop_running_daemon() {
+  pkill -TERM -f "$APP_DIR/daemon.py" 2>/dev/null || return 0
+  for _ in {1..25}; do
+    pgrep -f "$APP_DIR/daemon.py" >/dev/null || return 0
+    sleep 0.2
+  done
+}
+
 echo "Instalando Seamless Driver en $APP_DIR…"
 install -d "$APP_DIR/static" "$APP_DIR/assets" "$BIN_DIR" "$ICON_DIR" "$APPLICATIONS_DIR"
 for file in seamless_driver.py virtual_audio.py audio_bridge.py daemon.py desktop.py app.py \
@@ -192,6 +221,9 @@ chmod 0755 "$LAUNCHER"
 render "$SCRIPT_DIR/packaging/seamless-driver.desktop.in" "$DESKTOP_FILE" "EXEC=$LAUNCHER"
 chmod 0644 "$DESKTOP_FILE"
 
+close_running_app
+[[ "$NO_SYSTEMD" -eq 1 ]] || systemctl --user stop seamless-driver-daemon.service >/dev/null 2>&1 || true
+stop_running_daemon
 if [[ "$NO_SYSTEMD" -eq 0 ]]; then
   install -d "$UNIT_DIR"
   render "$SCRIPT_DIR/packaging/seamless-driver-daemon.service.in" "$UNIT_FILE" \

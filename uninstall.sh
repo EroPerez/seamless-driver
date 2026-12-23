@@ -30,6 +30,27 @@ DESKTOP_FILE="$DATA_HOME/applications/seamless-driver.desktop"
 LAUNCHER="$BIN_DIR/seamless-driver"
 UNIT_FILE="$CONFIG_HOME/systemd/user/seamless-driver-daemon.service"
 
+# Cerrar la ventana solo la oculta: si no se cierra la interfaz, seguiría abierta
+# con el código anterior.
+close_running_app() {
+  local app_id=io.github.seamlessdriver.App
+  command -v gdbus >/dev/null 2>&1 || return 0
+  running() {
+    [[ "$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+      --method org.freedesktop.DBus.NameHasOwner "$app_id" 2>/dev/null)" == "(true,)" ]]
+  }
+  running || return 0
+  gdbus call --session --dest "$app_id" --object-path "/${app_id//.//}" \
+    --method org.gtk.Actions.Activate quit '[]' '{}' >/dev/null 2>&1 || true
+  for _ in {1..25}; do
+    running || { echo "Se cerró la ventana de Seamless Driver que estaba abierta."; return 0; }
+    sleep 0.2
+  done
+  echo "Aviso: Seamless Driver sigue abierto; ciérralo con Ctrl+Q para ver los cambios." >&2
+}
+
+close_running_app
+
 if command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
   if systemctl --user list-unit-files seamless-driver-daemon.service >/dev/null 2>&1; then
     systemctl --user stop seamless-driver-daemon.service >/dev/null 2>&1 || true

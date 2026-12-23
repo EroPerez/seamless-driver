@@ -23,7 +23,13 @@ from typing import Any
 
 import local_pipeline
 from audio_bridge import AudioBridge, AudioBridgeError
-from seamless_driver import ConfigStore, SeamlessDriver, SeamlessError, validate_config
+from seamless_driver import (
+    ConfigStore,
+    SeamlessDriver,
+    SeamlessError,
+    detect_gufo,
+    validate_config,
+)
 from virtual_audio import VirtualAudioManager
 
 VERSION = "2.0.0"
@@ -234,6 +240,8 @@ class DaemonHandler(BaseHTTPRequestHandler):
                 self._json(data)
             elif path == "/api/health":
                 self._health({})
+            elif path == "/api/endpoints/gufo":
+                self._json(detect_gufo())
             elif path == "/api/version":
                 self._json({"version": VERSION, "pid": os.getpid()})
             else:
@@ -296,7 +304,7 @@ class DaemonHandler(BaseHTTPRequestHandler):
         cfg = self.context.store.get()
         if overrides:
             candidate = dict(cfg)
-            for key in ("base_url", "timeout_s", "api_key"):
+            for key in ("base_url", "timeout_s", "api_key", "endpoints"):
                 if key in overrides:
                     candidate[key] = overrides[key]
             try:
@@ -307,11 +315,7 @@ class DaemonHandler(BaseHTTPRequestHandler):
         # La comprobación de estado debe responder rápido aunque el servidor
         # remoto esté caído o inalcanzable.
         driver.timeout = min(driver.timeout, 8.0)
-        try:
-            health = driver.health()
-            self._json({"ok": True, "base_url": driver.base_url, "health": health})
-        except SeamlessError as exc:
-            self._json({"ok": False, "base_url": driver.base_url, "error": str(exc)})
+        self._json(driver.health_report())
 
     def _bridge_action(self, action: str) -> None:
         bridge = self.context.bridge

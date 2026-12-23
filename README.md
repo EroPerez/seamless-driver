@@ -147,7 +147,7 @@ comportamiento habitual del gestor de ventanas.
 - **Sistema**: información del servicio local, estado de los dispositivos
   virtuales de PipeWire, comprobación de la API SeamlessM4T y lista de
   micrófonos y salidas físicas detectados.
-- **Ajustes**: URL base, clave de API opcional, timeout, idiomas y voces,
+- **Ajustes**: servidor principal, endpoint y formato por función, timeout, idiomas y voces,
   ruta de traducción, dispositivos físicos, parámetros VAD y subtítulos. Los
   cambios se guardan automáticamente; los de dispositivos y VAD se aplican al
   reiniciar el puente.
@@ -206,8 +206,9 @@ defecto se toma de `SEAMLESS_M4T_URL` si existe; si no, es
 
 | Clave | Por defecto | Uso |
 |---|---|---|
-| `base_url` | `http://127.0.0.1:8081` | URL base de la API SeamlessM4T |
-| `api_key` | vacío | clave opcional si hay un proxy delante |
+| `base_url` | `http://127.0.0.1:8081` | servidor principal, para las funciones sin endpoint propio |
+| `api_key` | vacío | clave opcional del servidor principal; no se envía a otros servidores |
+| `endpoints` | servidor principal | URL, formato, modelo, clave y voz de cada función (ver abajo) |
 | `language_a` / `language_b` | `spa` / `eng` | idiomas de los lados A (tú) y B (persona remota) |
 | `speaker_a` / `speaker_b` | `0` / `1` | voces (0–199) usadas al traducir hacia cada lado |
 | `pipeline` | `local` | `local`, `s2st` o `cascade` |
@@ -227,6 +228,87 @@ defecto se toma de `SEAMLESS_M4T_URL` si existe; si no, es
 | `auto_turn` | `true` | alternar el turno tras cada respuesta (app web) |
 | `input_device` / `output_device` | vacío | `deviceId` del navegador (app web) |
 
+### Endpoints por función
+
+En **Ajustes → Endpoints por función** (también en la app web) se elige el
+servidor y el formato de cada función:
+
+| Función | Clave | Formatos |
+|---|---|---|
+| Voz a voz | `s2st` | `seamless`, `gufo` |
+| Voz a texto | `asr` | `seamless`, `gufo`, `openai` |
+| Texto a texto | `translate` | `seamless`, `responses`, `chat` |
+| Texto a voz | `tts` | `seamless`, `gufo`, `openai` |
+
+La URL puede ser completa, solo el servidor (`http://127.0.0.1:8095`, se añade la
+ruta habitual del formato), una ruta sobre el servidor principal
+(`/v1/translate`) o vacía. Desde la terminal:
+
+```sh
+python3 seamless_driver.py config set \
+  endpoints.asr.url=http://127.0.0.1:8096 endpoints.asr.format=gufo
+```
+
+### Usar Gufo
+
+En **Ajustes → Endpoints por función**, **Detectar Gufo** busca en este equipo los
+servidores en marcha y asigna a cada uno lo que sabe hacer. Lo que Gufo no sirva
+se queda en el servidor principal, así que se pueden combinar. **Restablecer**
+vuelve a usar el servidor principal para todo. Si cambias los servidores en
+marcha, vuelve a pulsar el botón: la detección no se repite sola.
+
+#### Variante A: el Gufo de strix-serve
+
+Si ya usas [strix-serve](https://github.com/EroPerez/strix-serve), la detección
+encuentra lo que tenga en marcha en los puertos 8080 a 8089:
+
+| Función | Servidor de strix-serve |
+|---|---|
+| Texto a texto | el LLM principal, con el modelo `local` |
+| Voz a texto | `strix-serve add asr seamless-m4t-v2` |
+| Texto a voz | `strix-serve add tts seamless-m4t-v2` |
+| Voz a voz | ninguno: Gufo no la ofrece; usa el servidor principal o la variante B |
+
+- Con las tres primeras, elige la ruta **SeamlessM4T en cascada**: no necesita
+  ningún otro servidor. El LLM solo interviene en esa ruta y en los subtítulos.
+- `add asr` y `add tts` necesitan una versión de strix-serve que los incluya y la
+  extensión `seamless_m4t_v2` instalada; los pasos están en su README.
+- strix-serve ocupa el 8081 con su primer modelo adicional, y es el puerto habitual
+  de SeamlessM4T. Si usas ambos, cambia uno; si no, la ruta S2ST directa fallará.
+- `local` es el modelo principal de strix-serve: sigue funcionando al cambiarlo
+  con `strix-serve use`.
+- Para pasar por LiteLLM, pon a mano la URL `http://127.0.0.1:4000`, el modelo
+  (`gufo/<id>`) y tu clave en «Texto a texto».
+
+#### Variante B: también la voz con Gufo
+
+`tools/gufo-servers.sh` compila la extensión `seamless_m4t_v2` de
+[gufo-extensions](https://github.com/EroPerez/gufo-extensions) y arranca sus
+servidores con podman, accesibles solo desde este equipo:
+
+```sh
+tools/gufo-servers.sh start        # o solo algunos: start s2st
+```
+
+| Función | Servidor | Puerto |
+|---|---|---|
+| Voz a voz | `seamless_server` (devuelve también el texto traducido) | 8095 |
+| Voz a texto | `gufo serve asr` | 8096 |
+| Texto a voz | `gufo serve tts` | 8097 |
+
+Pulsa después **Detectar Gufo**. Para S2ST sin subtítulos basta con `s2st`. Cada
+servidor carga su copia del modelo, y no arrancan solos al iniciar sesión. `stop`
+y `status` los detienen y muestran. `GUFO_EXTENSION_DIR` y `GUFO_SEAMLESS_MODEL`
+indican otras rutas para la extensión y el modelo.
+
+Gufo no permite elegir el hablante 0–199 en texto a voz; en voz a voz sí funciona.
+
+### Actualizar la app
+
+Cerrar la ventana solo la oculta. Para salir del todo usa **Menú → Salir de la
+interfaz** o `Ctrl+Q`. `install.sh` y `uninstall.sh` cierran la ventana que esté
+abierta; después de instalar, vuelve a abrir la app.
+
 ## API local del servicio
 
 El servicio local escucha en `127.0.0.1:8766` y nunca se expone fuera del
@@ -239,8 +321,9 @@ equipo. La app de escritorio usa estos endpoints JSON:
 | `PUT /api/config` | valida, guarda y devuelve la configuración |
 | `GET /api/devices` | micrófonos y salidas físicas detectados |
 | `POST /api/devices/refresh` | recrea/comprueba dispositivos virtuales y actualiza la lista |
-| `GET /api/health` | comprueba `/health` del servidor SeamlessM4T configurado |
-| `POST /api/health` | prueba una URL/clave/timeout sin guardarlos |
+| `GET /api/health` | comprueba los servidores de todas las funciones |
+| `POST /api/health` | prueba URL, clave, timeout y endpoints sin guardarlos |
+| `GET /api/endpoints/gufo` | detecta los servidores Gufo locales, sin guardar nada |
 | `GET /api/version` | versión y estado básico del servicio |
 | `POST /api/bridge/start` | inicia el puente manos libres |
 | `POST /api/bridge/stop` | detiene el puente |
