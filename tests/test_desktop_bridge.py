@@ -17,12 +17,12 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "src"))
 
-import daemon as daemon_module  # noqa: E402
-from audio_bridge import AudioBridge, PlaybackWorker, VadSegmenter, pcm16_rms, pcm16_to_wav  # noqa: E402
-from seamless_driver import ConfigStore, validate_config  # noqa: E402
-from virtual_audio import (  # noqa: E402
+from seamless_driver.web import daemon as daemon_module  # noqa: E402
+from seamless_driver.audio.bridge import AudioBridge, PlaybackWorker, VadSegmenter, pcm16_rms, pcm16_to_wav  # noqa: E402
+from seamless_driver.core.client import ConfigStore, validate_config  # noqa: E402
+from seamless_driver.audio.devices import (  # noqa: E402
     CALL_SINK,
     MIC_SINK,
     MIC_SOURCE,
@@ -346,9 +346,9 @@ class AudioBridgeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             store = ConfigStore(Path(tmp) / "config.json")
             FakeCaptureProc.instances = []
-            with mock.patch("audio_bridge.shutil.which", return_value="/bin/true"), mock.patch(
-                "audio_bridge.subprocess.Popen", side_effect=FakeCaptureProc
-            ), mock.patch("audio_bridge.local_pipeline.get_default_pipeline") as local:
+            with mock.patch("seamless_driver.audio.bridge.shutil.which", return_value="/bin/true"), mock.patch(
+                "seamless_driver.audio.bridge.subprocess.Popen", side_effect=FakeCaptureProc
+            ), mock.patch("seamless_driver.audio.bridge.local_pipeline.get_default_pipeline") as local:
                 bridge = AudioBridge(store, audio=FakeAudioForBridge())
                 bridge.start()
                 self.assertTrue(bridge.running)

@@ -8,6 +8,12 @@ app GTK4. Se instala como servicio de usuario de systemd.
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+if __package__ in (None, ""):  # ejecutado como archivo: importar desde src/
+    _sys.path[0] = str(_Path(__file__).resolve().parents[2])
+
 import argparse
 import errno
 import json
@@ -23,19 +29,19 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-import local_pipeline
-import xtts_pipeline
-from app import STATIC_DIR, ApiError, SeamlessHandler
-from audio_bridge import AudioBridge, AudioBridgeError
-from seamless_driver import (
+from seamless_driver.engines import local as local_pipeline
+from seamless_driver.engines import xtts as xtts_pipeline
+from seamless_driver.web.server import STATIC_DIR, ApiError, SeamlessHandler
+from seamless_driver.audio.bridge import AudioBridge, AudioBridgeError
+from seamless_driver.core.client import (
     ConfigStore,
     SeamlessDriver,
     SeamlessError,
     validate_config,
 )
-from virtual_audio import VirtualAudioManager, create_audio_manager
+from seamless_driver.audio.devices import VirtualAudioManager, create_audio_manager
 
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = int(os.environ.get("SEAMLESS_DRIVER_DAEMON_PORT", "8766"))
 MAX_JSON_BODY = 1024 * 1024

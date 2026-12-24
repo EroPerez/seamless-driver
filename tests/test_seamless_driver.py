@@ -17,10 +17,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "src"))
 
-import app as app_module  # noqa: E402
-from seamless_driver import (  # noqa: E402
+from seamless_driver.web import server as app_module  # noqa: E402
+from seamless_driver.core.client import (  # noqa: E402
     ENDPOINT_PRESETS,
     ConfigStore,
     SeamlessDriver,

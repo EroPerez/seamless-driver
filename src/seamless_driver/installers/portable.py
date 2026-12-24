@@ -8,6 +8,12 @@ En Linux usa ./install.sh.
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+if __package__ in (None, ""):  # ejecutado como archivo: importar desde src/
+    _sys.path[0] = str(_Path(__file__).resolve().parents[2])
+
 import argparse
 import os
 import plistlib
@@ -18,9 +24,9 @@ import sys
 import venv
 from pathlib import Path
 
-from local_pipeline import venv_python
+from seamless_driver.paths import PACKAGE, ROOT
+from seamless_driver.engines.local import venv_python
 
-ROOT = Path(__file__).resolve().parent
 
 
 # Rutas por variables de entorno: así no hay que escaparlas dentro del script.
@@ -85,24 +91,24 @@ def main() -> int:
     python = venv_python(env)
     if not python.is_file():
         venv.create(env, with_pip=True)
-    requirements = ["requirements-desktop-portable.txt"]
+    requirements = ["requirements/portable.txt"]
     if not args.skip_local:
-        requirements.append("requirements-local.txt")
+        requirements.append("requirements/local.txt")
     command = [str(python), "-m", "pip", "install"]
     for name in requirements:
         command += ["-r", str(ROOT / name)]
     subprocess.run(command, check=True)
     if not args.skip_local:
-        subprocess.run([str(python), str(ROOT / "install_local_models.py"),
+        subprocess.run([str(python), str(PACKAGE / "installers" / "local_models.py"),
                         "--dest", str(ROOT / "models")], check=True)
 
     if os.name == "nt":
         launcher = ROOT / "seamless-driver.cmd"
-        launcher.write_text(f'@"{python}" "{ROOT / "daemon.py"}" --open %*\r\n',
+        launcher.write_text(f'@"{python}" "{PACKAGE / "web" / "daemon.py"}" --open %*\r\n',
                             encoding="mbcs", newline="")
     else:
         launcher = ROOT / "seamless-driver.command"
-        launcher.write_text(f'#!/bin/sh\nexec "{python}" "{ROOT / "daemon.py"}" --open "$@"\n',
+        launcher.write_text(f'#!/bin/sh\nexec "{python}" "{PACKAGE / "web" / "daemon.py"}" --open "$@"\n',
                             encoding="utf-8")
         launcher.chmod(0o755)
     try:

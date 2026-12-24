@@ -12,7 +12,7 @@ if not defined PY goto nopython
 
 echo Usando %PY%. La primera vez descarga varios cientos de MB; puede tardar.
 echo.
-%PY% install_portable.py %*
+%PY% src\seamless_driver\installers\portable.py %*
 if errorlevel 1 goto failed
 
 echo.

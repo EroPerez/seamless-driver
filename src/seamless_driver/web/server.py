@@ -14,6 +14,12 @@ para mantener una conversación de ida y vuelta entre dos idiomas.
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+if __package__ in (None, ""):  # ejecutado como archivo: importar desde src/
+    _sys.path[0] = str(_Path(__file__).resolve().parents[2])
+
 import argparse
 import base64
 import json
@@ -28,8 +34,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from i18n import EN, ICONS
-from seamless_driver import (
+from seamless_driver.paths import ROOT
+from seamless_driver.i18n import EN, ICONS
+from seamless_driver.core.client import (
     ENDPOINT_FORMATS,
     ENDPOINT_NAMES,
     ENDPOINT_PRESETS,
@@ -61,7 +68,7 @@ CONTENT_TYPES = {
 }
 
 
-ASSETS_DIR = Path(__file__).resolve().parent / "assets"
+ASSETS_DIR = ROOT / "assets"
 ICON_ROUTES = {"/icon.svg": "io.github.seamlessdriver.App.svg", "/favicon.ico": "seamless-driver.ico"}
 
 

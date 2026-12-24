@@ -9,6 +9,12 @@ ventana flotante de subtítulos durante la llamada.
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+if __package__ in (None, ""):  # ejecutado como archivo: importar desde src/
+    _sys.path[0] = str(_Path(__file__).resolve().parents[2])
+
 import json
 import os
 import shutil
@@ -28,10 +34,11 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
-import i18n
-from gtk_combo import AutoComboRow
-from i18n import ICONS, UI_LANGUAGES, _
-from seamless_driver import (  # noqa: E402
+from seamless_driver.paths import PACKAGE, ROOT
+from seamless_driver import i18n
+from seamless_driver.desktop.combo import AutoComboRow
+from seamless_driver.i18n import ICONS, UI_LANGUAGES, _
+from seamless_driver.core.client import (  # noqa: E402
     ConfigStore,
     caption_groups,
     caption_text,
@@ -51,11 +58,10 @@ try:
 except (OSError, ValueError):
     i18n.set_language("auto")
 LANG_NAMES = LANG_NAMES_ES if i18n.current() == "es" else LANGUAGES
-from local_pipeline import local_pair_supported  # noqa: E402
+from seamless_driver.engines.local import local_pair_supported  # noqa: E402
 
-BASE_DIR = Path(__file__).resolve().parent
 APP_ID = "io.github.seamlessdriver.App"
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 DAEMON_HOST = "127.0.0.1"
 DAEMON_PORT = int(os.environ.get("SEAMLESS_DRIVER_DAEMON_PORT", "8766"))
 DAEMON_URL = f"http://{DAEMON_HOST}:{DAEMON_PORT}"
@@ -571,7 +577,7 @@ class SeamlessDesktopApp(Adw.Application):
     def _show_tool(self, name: str) -> None:
         if self.tools_window is None:
             # Aquí dentro: audio_bridge solo hace falta si se usan las herramientas.
-            from gtk_tools import ToolsWindow
+            from seamless_driver.desktop.tools import ToolsWindow
             self.tools_window = ToolsWindow(self, self.client.base_url, LANG_OPTIONS, self.language_labels)
         self.tools_window.show_tool(name)
 
@@ -1401,7 +1407,7 @@ class SeamlessDesktopApp(Adw.Application):
                 log_path = log_dir / "daemon.log"
                 cmd = [
                     sys.executable,
-                    str(BASE_DIR / "daemon.py"),
+                    str(PACKAGE / "web" / "daemon.py"),
                     "--port",
                     str(DAEMON_PORT),
                 ]
@@ -1410,7 +1416,7 @@ class SeamlessDesktopApp(Adw.Application):
                 with open(log_path, "ab") as log:
                     self._spawned_proc = subprocess.Popen(
                         cmd,
-                        cwd=str(BASE_DIR),
+                        cwd=str(ROOT),
                         stdin=subprocess.DEVNULL,
                         stdout=log,
                         stderr=log,
@@ -1629,7 +1635,7 @@ class SeamlessDesktopApp(Adw.Application):
         row.set_selected(index)
 
     def _on_choose_voice(self, *_args: Any) -> None:
-        from xtts_pipeline import validate_reference
+        from seamless_driver.engines.xtts import validate_reference
         dialog = Gtk.FileDialog(title=_("Elegir grabación de tu voz"))
         wav_filter = Gtk.FileFilter()
         wav_filter.set_name(_("Audio WAV"))

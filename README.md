@@ -76,7 +76,7 @@ y la carpeta del proyecto; la configuración queda en
 Con Python 3.11–3.13, desde esta carpeta:
 
 ```sh
-python3 install_portable.py          # --skip-local para usar solo servidores
+python3 src/seamless_driver/installers/portable.py          # --skip-local para usar solo servidores
 ```
 
 Crea `venv/`, `models/`, el lanzador `seamless-driver.command` y el icono
@@ -93,7 +93,7 @@ los cables tienen otros nombres, indícalos en `config.json` con
 
 La interfaz (GTK y web) está en español e inglés. Por defecto sigue el idioma del
 sistema; se puede fijar en **Ajustes → Interfaz** (`ui_language`: `auto`, `es`,
-`en`). Los textos y los iconos de ambas versiones están en `i18n.py`. Los mensajes
+`en`). Los textos y los iconos de ambas versiones están en `src/seamless_driver/i18n.py`. Los mensajes
 de error que genera el servicio siguen en español.
 
 Los selectores autocompletan y muestran solo la mejor coincidencia: escribe el
@@ -173,7 +173,7 @@ configuración anterior, selecciona **Rápido local** en Ajustes.
 
 | Ruta | Contenido |
 |---|---|
-| `~/.local/share/seamless-driver/` | código de la app, `daemon.py` y recursos |
+| `~/.local/share/seamless-driver/` | código de la app (`src/`) y recursos |
 | `~/.local/share/seamless-driver/venv/` | dependencias privadas de inferencia |
 | `~/.local/share/seamless-driver/models/` | modelos, licencias y manifiesto |
 | `~/.local/bin/seamless-driver` | lanzador de la app de escritorio |
@@ -252,7 +252,7 @@ comportamiento habitual del gestor de ventanas.
   virtuales de PipeWire, comprobación de la API SeamlessM4T y lista de
   micrófonos y salidas físicas detectados.
 - **Menú ☰**: conversación en este equipo, traducir texto y archivos y voz
-  (`gtk_tools.py`).
+  (`desktop/tools.py`).
 - **Ajustes**: servidor principal, endpoint y formato por función, timeout, idiomas y voces,
   ruta de traducción, dispositivos físicos, parámetros VAD y subtítulos. Los
   cambios se guardan automáticamente; los de dispositivos y VAD se aplican al
@@ -278,25 +278,31 @@ app de llamadas ──► altavoz virtual Seamless Driver Call
                                       auriculares / altavoz físico
 ```
 
-Componentes:
+## Estructura del proyecto
 
-- `desktop.py`: app de escritorio GTK4 + libadwaita. Habla con el servicio
-  local por HTTP y muestra el estado, los medidores y los subtítulos.
-- `daemon.py`: servicio local sin interfaz que escucha **solo** en
-  `127.0.0.1:8766`. Es dueño del motor de audio, de los dispositivos virtuales
-  y de la API JSON local; al apagarse detiene el puente y descarga los módulos.
-- `audio_bridge.py`: motor de captura (`parec`), VAD por frames de 20 ms,
-  traducción en un hilo trabajador, reproducción (`paplay`) con cola por lado e
-  interrupción, y subtítulos asíncronos.
-- `virtual_audio.py`: crea y comprueba los módulos de PipeWire con `pactl`
-  (`module-null-sink` y `module-remap-source`) y enumera los dispositivos
-  físicos. Los nombres visibles usan espacios duros para que PipeWire conserve
-  `Seamless Driver Call` y `Seamless Driver Mic` al pasar los argumentos.
-- `seamless_driver.py`: cliente HTTP de SeamlessM4T, configuración, S2ST,
-  cascada ASR → T2TT → TTS, subtítulos y CLI.
-- `local_pipeline.py` y `local_worker.py`: proceso persistente con Whisper,
-  Opus-MT y Piper; conserva los modelos en memoria entre turnos.
-- `install_local_models.py`: copia o descarga y verifica el perfil local.
+```
+src/seamless_driver/
+  core/        client.py     cliente de los servidores, configuración y línea de comandos
+  audio/       bridge.py     puente de la llamada: VAD, traducción y reproducción
+               devices.py    dispositivos virtuales y físicos
+               capture.py    captura y reproducción en cada sistema
+  engines/     local.py      motor local (Whisper, Opus-MT, Piper) y su worker
+               xtts.py       voz personalizada y su worker
+  web/         daemon.py     servicio local en 127.0.0.1:8766
+               server.py     rutas HTTP de las herramientas
+               static/       interfaz web
+  desktop/     app.py        app GTK4 + libadwaita
+               tools.py      conversación, texto y archivos de voz
+               combo.py      selector con autocompletado
+  installers/  modelos locales, XTTS y la instalación en Windows y macOS
+  i18n.py      textos en inglés e iconos, para las dos interfaces
+  paths.py     rutas del proyecto
+assets/        iconos
+packaging/     plantillas del lanzador y del servicio
+requirements/  dependencias de Python
+tests/         pruebas
+tools/         servidores de voz con Gufo
+```
 
 Los detalles de cada turno se conservan en el historial (texto original,
 traducción, latencia, ruta usada, avisos y errores). El puente se reinicia solo
@@ -356,7 +362,7 @@ ruta habitual del formato), una ruta sobre el servidor principal
 (`/v1/translate`) o vacía. Desde la terminal:
 
 ```sh
-python3 seamless_driver.py config set \
+python3 src/seamless_driver/core/client.py config set \
   endpoints.asr.url=http://127.0.0.1:8096 endpoints.asr.format=gufo
 ```
 
@@ -436,7 +442,7 @@ equipo. La app de escritorio usa estos endpoints JSON:
 | `POST /api/health` | prueba URL, clave, timeout y endpoints sin guardarlos |
 | `GET /api/endpoints/gufo` | detecta los servidores Gufo locales, sin guardar nada |
 | `GET /api/version` | versión y estado básico del servicio |
-| `GET /` | interfaz web (`static/index.html`) |
+| `GET /` | interfaz web (`src/seamless_driver/web/static/index.html`) |
 | `POST /api/voice-reference` | recibe el WAV de referencia y devuelve su ruta |
 | `POST /api/bridge/start` | inicia el puente manos libres |
 | `POST /api/bridge/stop` | detiene el puente |
@@ -451,11 +457,11 @@ misma variable).
 
 ### Interfaz web
 
-`static/index.html` es la única página. Reproduce la app de escritorio (Llamada,
+`src/seamless_driver/web/static/index.html` es la única página. Reproduce la app de escritorio (Llamada,
 Subtítulos, Sistema y Ajustes) y la sirve el propio servicio:
 
 ```sh
-python3 daemon.py --open
+python3 src/seamless_driver/web/daemon.py --open
 ```
 
 Abre <http://127.0.0.1:8766/>. El menú ☰ añade las herramientas: conversar entre
@@ -464,29 +470,29 @@ traducir voz desde archivo (S2ST) y sintetizar voz (T2ST). La app GTK tiene las
 mismas en su menú ☰; allí la conversación usa el micrófono y la salida elegidos
 en Ajustes, y no se puede iniciar con el puente de llamadas en marcha.
 
-`python3 app.py` (puerto 8765) sigue sirviendo la misma página solo para esas
+`python3 src/seamless_driver/web/server.py` (puerto 8765) sigue sirviendo la misma página solo para esas
 herramientas: no controla el puente de llamadas, así que aparece como «Servicio
 sin conexión».
 
 ### Línea de comandos
 
 ```sh
-python3 seamless_driver.py health
-python3 seamless_driver.py models
-python3 seamless_driver.py translate "Buenos días" --from spa --to eng
-python3 seamless_driver.py asr turno.wav --lang spa
-python3 seamless_driver.py tts "Hola a todos" --lang spa --speaker 1 -o hola.wav
-python3 seamless_driver.py s2st turno.wav --from spa --to eng --speaker 1 -o traduccion.wav
-python3 seamless_driver.py config show
-python3 seamless_driver.py config set language_a=fra language_b=eng pipeline=cascade
+python3 src/seamless_driver/core/client.py health
+python3 src/seamless_driver/core/client.py models
+python3 src/seamless_driver/core/client.py translate "Buenos días" --from spa --to eng
+python3 src/seamless_driver/core/client.py asr turno.wav --lang spa
+python3 src/seamless_driver/core/client.py tts "Hola a todos" --lang spa --speaker 1 -o hola.wav
+python3 src/seamless_driver/core/client.py s2st turno.wav --from spa --to eng --speaker 1 -o traduccion.wav
+python3 src/seamless_driver/core/client.py config show
+python3 src/seamless_driver/core/client.py config set language_a=fra language_b=eng pipeline=cascade
 ```
 
 Cualquier subcomando acepta `--url`, `--config` y `--timeout` antes del comando.
 El servicio local también se puede ejecutar a mano:
 
 ```sh
-python3 daemon.py --port 8766 --config ~/.config/seamless-driver/config.json
-python3 daemon.py --teardown-audio   # descarga los dispositivos virtuales
+python3 src/seamless_driver/web/daemon.py --port 8766 --config ~/.config/seamless-driver/config.json
+python3 src/seamless_driver/web/daemon.py --teardown-audio   # descarga los dispositivos virtuales
 ```
 
 ## Ruta de traducción

@@ -14,6 +14,13 @@ SHA-256. No se sobrescribe una instalación completa y válida.
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+if __package__ in (None, ""):  # ejecutado como archivo: importar desde src/
+    _sys.path[0] = str(_Path(__file__).resolve().parents[2])
+
+from seamless_driver.paths import ROOT
 import argparse
 import hashlib
 import json
@@ -133,7 +140,7 @@ def tls_context() -> ssl.SSLContext:
 
 
 def default_destination() -> Path:
-    local = Path(__file__).resolve().parent / "models"
+    local = ROOT / "models"
     # En ejecución normal el script está en ~/.local/share/seamless-driver.
     return local
 
@@ -366,7 +373,7 @@ def _install_opus_pair(stage: Path, pair: str, cache: Path) -> None:
         if not converter.is_file():
             raise InstallError(
                 "no se encontró ct2-opus-mt-converter; "
-                "instala las dependencias de requirements-local.txt"
+                "instala las dependencias de requirements/local.txt"
             )
         target = stage / pair
         target.mkdir(parents=True, exist_ok=True)

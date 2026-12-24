@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
 """Instala XTTS v2 en un entorno privado; no modifica el perfil de voz."""
+import sys as _sys
+from pathlib import Path as _Path
+
+if __package__ in (None, ""):  # ejecutado como archivo: importar desde src/
+    _sys.path[0] = str(_Path(__file__).resolve().parents[2])
+
+from seamless_driver.paths import ROOT
 import argparse
 import subprocess
 import sys
@@ -12,7 +19,7 @@ FILES = ["config.json", "model.pth", "vocab.json", "speakers_xtts.pth",
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--app-dir", type=Path, default=Path(__file__).resolve().parent)
+    parser.add_argument("--app-dir", type=Path, default=ROOT)
     parser.add_argument("--python", default="python3.12")
     args = parser.parse_args()
     root = args.app_dir.expanduser().resolve()
@@ -26,7 +33,7 @@ def main():
         "torch==2.9.1", "torchaudio==2.9.1", "torchcodec==0.8.1",
     ], check=True)
     subprocess.run([str(python), "-m", "pip", "install", "-r",
-                    str(root / "requirements-xtts.txt")], check=True)
+                    str(root / "requirements" / "xtts.txt")], check=True)
     subprocess.run([str(python), "-m", "pip", "check"], check=True)
     code = (
         "from huggingface_hub import snapshot_download;"

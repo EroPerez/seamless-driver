@@ -12,12 +12,18 @@ externas para los endpoints:
 
 También se puede usar desde la línea de comandos:
 
-  python3 seamless_driver.py health
-  python3 seamless_driver.py translate "Hola" --from spa --to eng
-  python3 seamless_driver.py s2st entrada.wav --from spa --to eng -o salida.wav
+  python3 src/seamless_driver/core/client.py health
+  python3 src/seamless_driver/core/client.py translate "Hola" --from spa --to eng
+  python3 src/seamless_driver/core/client.py s2st entrada.wav --from spa --to eng -o salida.wav
 """
 
 from __future__ import annotations
+
+import sys as _sys
+from pathlib import Path as _Path
+
+if __package__ in (None, ""):  # ejecutado como archivo: importar desde src/
+    _sys.path[0] = str(_Path(__file__).resolve().parents[2])
 
 import argparse
 import copy
@@ -38,7 +44,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable
 
-import local_pipeline
+from seamless_driver.engines import local as local_pipeline
 
 DEFAULT_BASE_URL = os.environ.get("SEAMLESS_M4T_URL", "http://127.0.0.1:8081")
 CONFIG_ENV = "SEAMLESS_DRIVER_CONFIG"

@@ -66,7 +66,7 @@ if command -v pgrep >/dev/null 2>&1; then
     [[ -n "$pid" ]] || continue
     PIDS+=("$pid")
     kill -TERM "$pid" 2>/dev/null || true
-  done < <(pgrep -f "$APP_DIR/daemon.py" 2>/dev/null || true)
+  done < <(pgrep -f "$APP_DIR/(src/seamless_driver/web/)?daemon.py" 2>/dev/null || true)
 fi
 if [[ ${#PIDS[@]} -gt 0 ]]; then
   for _ in 1 2 3 4 5 6 7 8 9 10; do
@@ -82,9 +82,12 @@ if [[ ${#PIDS[@]} -gt 0 ]]; then
   done
 fi
 
-if [[ -f "$APP_DIR/daemon.py" ]]; then
-  python3 "$APP_DIR/daemon.py" --teardown-audio >/dev/null 2>&1 || true
-fi
+for daemon in "$APP_DIR/src/seamless_driver/web/daemon.py" "$APP_DIR/daemon.py"; do
+  if [[ -f "$daemon" ]]; then
+    python3 "$daemon" --teardown-audio >/dev/null 2>&1 || true
+    break
+  fi
+done
 
 rm -f "$LAUNCHER" "$DESKTOP_FILE" "$ICON_FILE" "$UNIT_FILE"
 rm -rf "$APP_DIR" "$STATE_HOME/seamless-driver"

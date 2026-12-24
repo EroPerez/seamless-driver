@@ -14,6 +14,13 @@ del sistema con GTK) no necesite cargar estas dependencias.
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+if __package__ in (None, ""):  # ejecutado como archivo: importar desde src/
+    _sys.path[0] = str(_Path(__file__).resolve().parents[2])
+
+from seamless_driver.paths import ROOT
 import argparse
 import base64
 import io
@@ -54,7 +61,7 @@ def default_models_dir() -> Path:
     override = os.environ.get("SEAMLESS_DRIVER_MODELS")
     if override:
         return Path(override).expanduser()
-    local = Path(__file__).resolve().parent / "models"
+    local = ROOT / "models"
     if local.is_dir():
         return local
     xdg = Path(os.environ.get("XDG_DATA_HOME", "~/.local/share")).expanduser()

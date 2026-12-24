@@ -10,11 +10,11 @@ from pathlib import Path
 from unittest import mock
 from concurrent.futures import ThreadPoolExecutor
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import local_pipeline
-import install_local_models as installer
-from seamless_driver import SeamlessDriver, SeamlessError, TurnResult, validate_config
-from audio_bridge import AudioBridge
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from seamless_driver.engines import local as local_pipeline
+from seamless_driver.installers import local_models as installer
+from seamless_driver.core.client import SeamlessDriver, SeamlessError, TurnResult, validate_config
+from seamless_driver.audio.bridge import AudioBridge
 
 
 class RoutingTests(unittest.TestCase):
@@ -134,13 +134,13 @@ class VoiceCloneTests(unittest.TestCase):
         self.assertTrue(cfg["voice_clone"])
         self.assertEqual(cfg["voice_reference"], "/tmp/ref.wav")
         self.assertFalse(validate_config({})["voice_clone"])
-        import xtts_pipeline
+        from seamless_driver.engines import xtts as xtts_pipeline
         self.assertIn("available", xtts_pipeline.status(""))
         with self.assertRaises(ValueError):
             xtts_pipeline.validate_reference("")
 
     def test_xtts_failure_before_audio_falls_back_to_normal_voice(self):
-        from audio_bridge import AudioBridge
+        from seamless_driver.audio.bridge import AudioBridge
         cfg = validate_config(
             {"pipeline": "s2st", "voice_clone": True, "voice_reference": "/tmp/ref.wav"}
         )
@@ -150,7 +150,7 @@ class VoiceCloneTests(unittest.TestCase):
             TurnResult(b"RIFF", pipeline="local"),
         ]
         bridge = AudioBridge(mock.Mock(), driver_factory=lambda _: driver)
-        with mock.patch("xtts_pipeline.get_pipeline") as xtts:
+        with mock.patch("seamless_driver.engines.xtts.get_pipeline") as xtts:
             xtts.return_value.synthesize_voice.side_effect = RuntimeError("sin modelo")
             result = bridge._voice_turn(driver, b"wav", cfg, "eng", "spa", None)
         self.assertEqual(result.pipeline, "local")

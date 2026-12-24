@@ -143,7 +143,7 @@ install_local_runtime() {
     fi
   fi
   if ! "$venv/bin/python" -m pip install --disable-pip-version-check --no-input --quiet \
-    -r "$APP_DIR/requirements-local.txt"; then
+    -r "$APP_DIR/requirements/local.txt"; then
     echo "Aviso: falló la instalación de dependencias del motor rápido local" >&2
     echo "(faster-whisper, ctranslate2, sentencepiece, piper-tts, numpy, onnxruntime)." >&2
     echo "La app usará SeamlessM4T; revisa la conexión y repite ./install.sh." >&2
@@ -154,7 +154,7 @@ install_local_runtime() {
   if [[ -n "$MODELS_SOURCE" ]]; then
     models_args+=(--source "$MODELS_SOURCE")
   fi
-  if ! "$venv/bin/python" "$APP_DIR/install_local_models.py" "${models_args[@]}"; then
+  if ! "$venv/bin/python" "$APP_DIR/src/seamless_driver/installers/local_models.py" "${models_args[@]}"; then
     echo "Aviso: no se pudieron instalar los modelos rápidos locales." >&2
     echo "La app usará SeamlessM4T como respaldo; repite ./install.sh para reintentar." >&2
     return 1
@@ -184,24 +184,28 @@ close_running_app() {
 # Un daemon arrancado por la app (sin systemd) seguiría con el código anterior y
 # ocuparía el puerto del servicio.
 stop_running_daemon() {
-  pkill -TERM -f "$APP_DIR/daemon.py" 2>/dev/null || return 0
+  # La segunda ruta es la de instalaciones anteriores.
+  local pattern="$APP_DIR/(src/seamless_driver/web/)?daemon.py"
+  pkill -TERM -f "$pattern" 2>/dev/null || return 0
   for _ in {1..25}; do
-    pgrep -f "$APP_DIR/daemon.py" >/dev/null || return 0
+    pgrep -f "$pattern" >/dev/null || return 0
     sleep 0.2
   done
 }
 
 echo "Instalando Seamless Driver en $APP_DIR…"
-install -d "$APP_DIR/static" "$APP_DIR/assets" "$BIN_DIR" "$ICON_DIR" "$APPLICATIONS_DIR"
-for file in seamless_driver.py virtual_audio.py audio_bridge.py daemon.py desktop.py app.py \
-  local_pipeline.py local_worker.py install_local_models.py xtts_pipeline.py \
-  xtts_worker.py install_xtts.py audio_io.py i18n.py gtk_combo.py gtk_tools.py; do
-  install -m 0755 "$SCRIPT_DIR/$file" "$APP_DIR/$file"
+# Restos de la estructura anterior (todo en la raíz); venv/ y models/ se conservan.
+for file in seamless_driver virtual_audio audio_bridge daemon desktop app local_pipeline local_worker \
+  install_local_models xtts_pipeline xtts_worker install_xtts audio_io i18n gtk_combo gtk_tools; do
+  rm -f "$APP_DIR/$file.py"
 done
-install -m 0644 "$SCRIPT_DIR/requirements-local.txt" "$APP_DIR/requirements-local.txt"
-install -m 0644 "$SCRIPT_DIR/requirements-xtts.txt" "$APP_DIR/requirements-xtts.txt"
-rm -f "$APP_DIR/static/panel.html"
-install -m 0644 "$SCRIPT_DIR"/static/* "$APP_DIR/static/"
+rm -rf "$APP_DIR/static" "$APP_DIR/src" "$APP_DIR/__pycache__"
+rm -f "$APP_DIR/requirements-local.txt" "$APP_DIR/requirements-xtts.txt"
+install -d "$APP_DIR/requirements" "$APP_DIR/assets" "$BIN_DIR" "$ICON_DIR" "$APPLICATIONS_DIR"
+while IFS= read -r -d '' file; do
+  install -D -m 0644 "$SCRIPT_DIR/$file" "$APP_DIR/$file"
+done < <(cd "$SCRIPT_DIR" && find src -type f ! -path '*/__pycache__/*' -print0)
+install -m 0644 "$SCRIPT_DIR/requirements/local.txt" "$SCRIPT_DIR/requirements/xtts.txt" "$APP_DIR/requirements/"
 install -m 0644 "$SCRIPT_DIR/assets/io.github.seamlessdriver.App.svg" "$SCRIPT_DIR/assets/seamless-driver.ico" "$APP_DIR/assets/"
 install -m 0644 "$SCRIPT_DIR/README.md" "$APP_DIR/README.md"
 install -D -m 0644 "$SCRIPT_DIR/docs/SERVIDORES.md" "$APP_DIR/docs/SERVIDORES.md"
@@ -210,13 +214,13 @@ install -m 0644 "$SCRIPT_DIR/assets/io.github.seamlessdriver.App.svg" "$ICON_FIL
 install_local_runtime
 if [[ "$WITH_XTTS" -eq 1 ]]; then
   echo "Instalando XTTS v2 (voz personalizada)…"
-  "$PYTHON" "$APP_DIR/install_xtts.py" --app-dir "$APP_DIR" ||
+  "$PYTHON" "$APP_DIR/src/seamless_driver/installers/xtts.py" --app-dir "$APP_DIR" ||
     { echo "Error: no se pudo instalar XTTS v2." >&2; exit 1; }
 fi
 
 cat > "$LAUNCHER" <<EOF
 #!/usr/bin/env bash
-exec "$PYTHON" "$APP_DIR/desktop.py" "\$@"
+exec "$PYTHON" "$APP_DIR/src/seamless_driver/desktop/app.py" "\$@"
 EOF
 chmod 0755 "$LAUNCHER"
 

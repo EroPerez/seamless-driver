@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
 """Síntesis XTTS v2 persistente con referencia cacheada y audio progresivo."""
+import sys as _sys
+from pathlib import Path as _Path
+
+if __package__ in (None, ""):  # ejecutado como archivo: importar desde src/
+    _sys.path[0] = str(_Path(__file__).resolve().parents[2])
+
 import argparse
 import base64
 import json
@@ -7,8 +13,8 @@ import os
 import sys
 from pathlib import Path
 
-from local_worker import pcm16_to_wav
-from xtts_pipeline import validate_reference
+from seamless_driver.engines.local_worker import pcm16_to_wav
+from seamless_driver.engines.xtts import validate_reference
 
 
 class Voice:

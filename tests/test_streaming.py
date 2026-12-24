@@ -10,10 +10,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from audio_bridge import VadSegmenter, StreamingPlaybackWorker, pcm16_to_wav, AudioBridge
-from seamless_driver import SeamlessDriver, SeamlessError, TurnResult, validate_config
-from local_pipeline import LocalPipeline, LocalPipelineError
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from seamless_driver.audio.bridge import VadSegmenter, StreamingPlaybackWorker, pcm16_to_wav, AudioBridge
+from seamless_driver.core.client import SeamlessDriver, SeamlessError, TurnResult, validate_config
+from seamless_driver.engines.local import LocalPipeline, LocalPipelineError
 
 
 class StreamingTests(unittest.TestCase):
@@ -61,7 +61,7 @@ for line in sys.stdin.buffer:
         def partial(*args, **kwargs):
             kwargs["on_audio"](b"already played")
             raise LocalPipelineError("síntesis interrumpida")
-        with mock.patch("local_pipeline.get_default_pipeline") as local, \
+        with mock.patch("seamless_driver.engines.local.get_default_pipeline") as local, \
                 mock.patch.object(driver, "_s2st") as remote:
             local.return_value.converse.side_effect = partial
             chunks = []
@@ -75,7 +75,7 @@ for line in sys.stdin.buffer:
         proc.poll.return_value = None
         proc.stdin = io.BytesIO()
         with tempfile.TemporaryDirectory() as tmp, \
-                mock.patch("audio_bridge.subprocess.Popen", return_value=proc) as popen:
+                mock.patch("seamless_driver.audio.bridge.subprocess.Popen", return_value=proc) as popen:
             worker = StreamingPlaybackWorker(
                 "a", device_provider=lambda: "test_sink",
                 on_playing=lambda *args: None,

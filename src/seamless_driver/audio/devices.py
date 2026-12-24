@@ -22,7 +22,7 @@ import sys
 import threading
 from typing import Any
 
-import audio_io
+from seamless_driver.audio import capture as audio_io
 
 MIC_SINK = "seamless_driver_mic_sink"
 MIC_SOURCE = "seamless_driver_mic"
