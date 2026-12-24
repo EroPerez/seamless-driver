@@ -20,7 +20,7 @@ EN: dict[str, str] = {
     "Conversación en este equipo": "Conversation on this computer",
     "Traducir texto": "Translate text", "Archivos y voz": "Files and voice",
     "Acerca de Seamless Driver": "About Seamless Driver", "Salir de la interfaz": "Quit interface",
-    "Proyecto Seamless Driver": "Seamless Driver project", "Versión 2.0.0": "Version 2.0.0",
+    "Proyecto Seamless Driver": "Seamless Driver project", "Versión 2.1.0": "Version 2.1.0",
     "Puente de voz manos libres para llamadas remotas con SeamlessM4T. Crea dispositivos virtuales de PipeWire y traduce la conversación en ambos sentidos.":
         "Hands-free voice bridge for remote calls with SeamlessM4T. Creates PipeWire virtual devices and translates the conversation both ways.",
     "Puente de voz manos libres para llamadas remotas con SeamlessM4T. Traduce la conversación en ambos sentidos.":

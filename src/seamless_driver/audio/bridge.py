@@ -37,10 +37,10 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Callable
 
-from seamless_driver import ConfigStore, SeamlessDriver, SeamlessError
-import local_pipeline
-import audio_io
-from virtual_audio import VirtualAudioManager, _clean_env, create_audio_manager
+from seamless_driver.core.client import ConfigStore, SeamlessDriver, SeamlessError
+from seamless_driver.engines import local as local_pipeline
+from seamless_driver.audio import capture as audio_io
+from seamless_driver.audio.devices import VirtualAudioManager, _clean_env, create_audio_manager
 
 SAMPLE_RATE = 16000
 CHANNELS = 1
@@ -936,8 +936,8 @@ class AudioBridge:
 
     def _voice_turn(self, driver, wav, cfg, source_lang, target_lang, emit):
         """Traduce a texto y sintetiza con el perfil XTTS del usuario."""
-        import xtts_pipeline
-        from seamless_driver import TurnResult
+        from seamless_driver.engines import xtts as xtts_pipeline
+        from seamless_driver.core.client import TurnResult
 
         started = time.monotonic()
         source_text = ""

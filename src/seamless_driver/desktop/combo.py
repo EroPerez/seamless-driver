@@ -13,7 +13,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, GLib, GObject, Gtk  # noqa: E402
 
-from i18n import matches  # noqa: E402
+from seamless_driver.i18n import matches  # noqa: E402
 
 
 class AutoComboRow(Adw.ActionRow):

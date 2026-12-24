@@ -21,7 +21,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-BASE_DIR = Path(__file__).resolve().parent
+from seamless_driver.paths import ROOT
+
+BASE_DIR = Path(__file__).resolve().parent  # los workers están aquí
 
 LANG_SHORT = {
     "spa": "es",
@@ -92,7 +94,7 @@ def models_dir() -> Path:
     override = os.environ.get("SEAMLESS_DRIVER_MODELS")
     if override:
         return Path(override).expanduser()
-    local = BASE_DIR / "models"
+    local = ROOT / "models"
     if local.is_dir():
         return local
     xdg = Path(os.environ.get("XDG_DATA_HOME", "~/.local/share")).expanduser()
@@ -108,7 +110,7 @@ def python_bin() -> Path:
     override = os.environ.get("SEAMLESS_DRIVER_LOCAL_PYTHON_BIN")
     if override:
         return Path(override).expanduser()
-    local = venv_python(BASE_DIR / "venv")
+    local = venv_python(ROOT / "venv")
     if local.is_file():
         return local
     xdg = Path(os.environ.get("XDG_DATA_HOME", "~/.local/share")).expanduser()
@@ -235,7 +237,7 @@ class LocalPipeline:
                 stdout=subprocess.PIPE,
                 stderr=None,
                 bufsize=-1,
-                cwd=str(BASE_DIR),
+                cwd=str(ROOT),
             )
         except OSError as exc:
             raise LocalPipelineError(

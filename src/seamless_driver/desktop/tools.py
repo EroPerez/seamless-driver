@@ -22,10 +22,10 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, Gtk, Pango  # noqa: E402
 
-from audio_bridge import VadSegmenter, pcm16_rms, pcm16_to_wav  # noqa: E402
-from audio_io import capture_command, file_command  # noqa: E402
-from gtk_combo import AutoComboRow  # noqa: E402
-from i18n import _  # noqa: E402
+from seamless_driver.audio.bridge import VadSegmenter, pcm16_rms, pcm16_to_wav  # noqa: E402
+from seamless_driver.audio.capture import capture_command, file_command  # noqa: E402
+from seamless_driver.desktop.combo import AutoComboRow  # noqa: E402
+from seamless_driver.i18n import _  # noqa: E402
 
 RATE = 16000
 FRAME_BYTES = RATE // 50 * 2  # 20 ms, mono, 16 bits

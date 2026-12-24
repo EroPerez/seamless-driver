@@ -6,11 +6,12 @@ import threading
 import wave
 from pathlib import Path
 
-from local_pipeline import LocalPipeline, LocalPipelineError, venv_python
+from seamless_driver.paths import ROOT
+from seamless_driver.engines.local import LocalPipeline, LocalPipelineError, venv_python
 
 
 def app_dir():
-    root = Path(__file__).resolve().parent
+    root = ROOT
     if venv_python(root / "venv-xtts").is_file():
         return root
     return Path(os.environ.get("XDG_DATA_HOME", "~/.local/share")).expanduser() / "seamless-driver"

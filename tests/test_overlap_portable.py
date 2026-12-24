@@ -11,15 +11,15 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import audio_io  # noqa: E402
-import i18n
-import seamless_driver  # noqa: E402
-import install_portable  # noqa: E402
-import daemon  # noqa: E402
-from audio_bridge import StreamingPlaybackWorker, VadSegmenter, pcm16_to_wav  # noqa: E402
-from seamless_driver import ConfigStore, validate_config  # noqa: E402
-from virtual_audio import PortAudioDeviceManager  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from seamless_driver.audio import capture as audio_io  # noqa: E402
+from seamless_driver import i18n
+from seamless_driver.core import client as seamless_driver  # noqa: E402
+from seamless_driver.installers import portable as install_portable  # noqa: E402
+from seamless_driver.web import daemon  # noqa: E402
+from seamless_driver.audio.bridge import StreamingPlaybackWorker, VadSegmenter, pcm16_to_wav  # noqa: E402
+from seamless_driver.core.client import ConfigStore, validate_config  # noqa: E402
+from seamless_driver.audio.devices import PortAudioDeviceManager  # noqa: E402
 
 
 class OverlapTests(unittest.TestCase):
@@ -36,7 +36,7 @@ class OverlapTests(unittest.TestCase):
         talking.set()
         pcm = b"\1\0" * 4000  # 250 ms: tres trozos
         with tempfile.TemporaryDirectory() as tmp, \
-                mock.patch("audio_bridge.subprocess.Popen", return_value=proc):
+                mock.patch("seamless_driver.audio.bridge.subprocess.Popen", return_value=proc):
             worker = StreamingPlaybackWorker(
                 "b", device_provider=lambda: "sink", on_playing=lambda *a: None,
                 on_error=lambda *a: self.fail(str(a)), work_dir=Path(tmp),
@@ -107,7 +107,7 @@ class PortableTests(unittest.TestCase):
                 with urllib.request.urlopen(url + "/api/languages", timeout=5) as reply:
                     self.assertEqual(json.load(reply)["names_es"]["spa"], "Español")
                 # El icono es el de la app de escritorio.
-                svg = Path(daemon.__file__).parent / "assets" / "io.github.seamlessdriver.App.svg"
+                svg = Path(__file__).resolve().parents[1] / "assets" / "io.github.seamlessdriver.App.svg"
                 with urllib.request.urlopen(url + "/icon.svg", timeout=5) as reply:
                     self.assertEqual(reply.read(), svg.read_bytes())
                 with urllib.request.urlopen(url + "/favicon.ico", timeout=5) as reply:

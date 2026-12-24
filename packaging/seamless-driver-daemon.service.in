@@ -6,7 +6,7 @@ After=pipewire.service pipewire-pulse.service wireplumber.service graphical-sess
 
 [Service]
 Type=simple
-ExecStart="@PYTHON@" "@APP_DIR@/daemon.py" --port @DAEMON_PORT@
+ExecStart="@PYTHON@" "@APP_DIR@/src/seamless_driver/web/daemon.py" --port @DAEMON_PORT@
 WorkingDirectory=@APP_DIR@
 Environment=PYTHONUNBUFFERED=1
 Restart=on-failure
