@@ -28,11 +28,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+from i18n import EN, ICONS
 from seamless_driver import (
     ENDPOINT_FORMATS,
     ENDPOINT_NAMES,
     ENDPOINT_PRESETS,
     FORMAT_NAMES,
+    LANG_NAMES_ES,
     LANGUAGES,
     ConfigStore,
     SeamlessDriver,
@@ -54,7 +56,13 @@ CONTENT_TYPES = {
     ".svg": "image/svg+xml",
     ".json": "application/json; charset=utf-8",
     ".ico": "image/x-icon",
+    ".ttf": "font/ttf",
+    ".txt": "text/plain; charset=utf-8",
 }
+
+
+ASSETS_DIR = Path(__file__).resolve().parent / "assets"
+ICON_ROUTES = {"/icon.svg": "io.github.seamlessdriver.App.svg", "/favicon.ico": "seamless-driver.ico"}
 
 
 class ApiError(Exception):
@@ -151,12 +159,21 @@ class SeamlessHandler(BaseHTTPRequestHandler):
         try:
             if parsed.path == "/":
                 self._serve_static("index.html")
+            elif parsed.path in ICON_ROUTES:
+                # El mismo icono que la app de escritorio.
+                icon = ASSETS_DIR / ICON_ROUTES[parsed.path]
+                self._send(200, icon.read_bytes(), CONTENT_TYPES[icon.suffix])
             elif parsed.path.startswith("/static/"):
                 self._serve_static(parsed.path[len("/static/"):])
+            elif parsed.path == "/api/i18n.js":
+                # Se carga antes que el resto de scripts: los textos existen desde el principio.
+                data = {"setting": self.store.get()["ui_language"], "en": EN, "icons": ICONS}
+                body = "window.I18N = " + json.dumps(data, ensure_ascii=False) + ";\n"
+                self._send(200, body.encode("utf-8"), "text/javascript; charset=utf-8")
             elif parsed.path == "/api/config":
                 self._json({"config": self.store.get()})
             elif parsed.path == "/api/languages":
-                self._json({"languages": LANGUAGES})
+                self._json({"languages": LANGUAGES, "names_es": LANG_NAMES_ES})
             elif parsed.path == "/api/endpoints/gufo":
                 self._json(detect_gufo())
             elif parsed.path == "/api/endpoints":
@@ -165,6 +182,7 @@ class SeamlessHandler(BaseHTTPRequestHandler):
                         op: {
                             "name": ENDPOINT_NAMES[op],
                             "formats": {name: FORMAT_NAMES[name] for name in formats},
+                            "paths": formats,
                         }
                         for op, formats in ENDPOINT_FORMATS.items()
                     },

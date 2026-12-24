@@ -360,7 +360,9 @@ def _install_opus_pair(stage: Path, pair: str, cache: Path) -> None:
                         f"el archivo {relative} extraído no coincide con su SHA-256"
                     )
 
-        converter = Path(sys.executable).with_name("ct2-opus-mt-converter")
+        converter = Path(sys.executable).with_name(
+            "ct2-opus-mt-converter.exe" if os.name == "nt" else "ct2-opus-mt-converter"
+        )
         if not converter.is_file():
             raise InstallError(
                 "no se encontró ct2-opus-mt-converter; "

@@ -39,12 +39,8 @@ from typing import Any, Callable
 
 from seamless_driver import ConfigStore, SeamlessDriver, SeamlessError
 import local_pipeline
-from virtual_audio import (
-    CALL_SINK,
-    MIC_SINK,
-    VirtualAudioManager,
-    _clean_env,
-)
+import audio_io
+from virtual_audio import VirtualAudioManager, _clean_env, create_audio_manager
 
 SAMPLE_RATE = 16000
 CHANNELS = 1
@@ -52,6 +48,13 @@ SAMPLE_WIDTH = 2
 FRAME_MS = 20
 FRAME_BYTES = SAMPLE_RATE * CHANNELS * SAMPLE_WIDTH * FRAME_MS // 1000
 MAX_EVENTS = 80
+# Colas amplias: es preferible oír con retraso antes que perder lo que se dijo.
+MAX_PENDING_JOBS = 32
+MAX_PENDING_AUDIO = 256
+# Tope de la espera por turno, para que un ruido continuo en el micrófono no
+# deje muda la traducción remota.
+MAX_HOLD_S = 20.0
+PLAY_SLICE_S = 0.1
 
 
 class AudioBridgeError(RuntimeError):
@@ -118,6 +121,7 @@ class VadSegmenter:
         self._silence_acc = 0
         self._total_ms = 0
         self._last_voice_index = 0
+        self._continuing = False
 
     def reset(self) -> None:
         self._pre_roll.clear()
@@ -127,6 +131,7 @@ class VadSegmenter:
         self._silence_acc = 0
         self._total_ms = 0
         self._last_voice_index = 0
+        self._continuing = False
 
     def _finish(self) -> bytes:
         limit = self._last_voice_index if self._last_voice_index > 0 else len(self._frames)
@@ -158,7 +163,8 @@ class VadSegmenter:
             self._silence_acc += self.frame_ms
 
         if self._silence_acc >= self.silence_ms:
-            if self._voiced_ms >= self.min_utterance_ms:
+            # El final de una frase ya troceada se conserva aunque sea corto.
+            if self._voiced_ms >= self.min_utterance_ms or (self._continuing and self._voiced_ms):
                 return self._finish()
             self.reset()
             return None
@@ -171,6 +177,7 @@ class VadSegmenter:
                     self._pre_roll.clear()
                     self._total_ms = self._voiced_ms = self._silence_acc = 0
                     self._last_voice_index = 0
+                    self._continuing = True
                     return pcm
                 return self._finish()
             self.reset()
@@ -188,8 +195,11 @@ class PlaybackWorker:
         on_playing: Callable[[str, bool], None],
         on_error: Callable[[str, str], None],
         work_dir: Path,
+        hold: Callable[[], bool] | None = None,
     ) -> None:
         self.side = side
+        self.hold = hold
+        self._held_since: float | None = None
         self.device_provider = device_provider
         self.on_playing = on_playing
         self.on_error = on_error
@@ -224,6 +234,21 @@ class PlaybackWorker:
             self.on_playing(self.side, value)
         except Exception:
             pass
+
+    def _wait_turn(self, generation: int) -> bool:
+        """Espera mientras ``hold`` lo pida. False si el audio se canceló."""
+        while not self._stop_event.is_set() and generation == self._generation:
+            if self.hold is None or not self.hold():
+                self._held_since = None
+                return True
+            now = time.monotonic()
+            if self._held_since is None:
+                self._held_since = now
+            elif now - self._held_since >= MAX_HOLD_S:
+                return True
+            self._set_playing(False)
+            self._stop_event.wait(0.02)
+        return False
 
     def interrupt(self) -> None:
         """Corta la reproducción actual y descarta lo que estuviera en cola."""
@@ -278,7 +303,7 @@ class PlaybackWorker:
                     self._set_playing(False)
 
     def _play(self, wav_bytes: bytes, generation: int) -> None:
-        if self._stop_event.is_set():
+        if not self._wait_turn(generation):
             return
         path = self.work_dir / f"play-{self.side}-{uuid.uuid4().hex}.wav"
         try:
@@ -287,14 +312,15 @@ class PlaybackWorker:
             with self._lock:
                 if self._stop_event.is_set() or generation != self._generation:
                     return
-                self._set_playing(True)
                 proc = subprocess.Popen(
-                    ["paplay", f"--device={device}", str(path)],
+                    audio_io.file_command(str(path), device),
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     env=_clean_env(),
                 )
                 self._proc = proc
+            # Fuera del cerrojo: on_playing toma el del puente.
+            self._set_playing(True)
             returncode = proc.wait()
             with self._lock:
                 if self._proc is proc:
@@ -319,7 +345,7 @@ class StreamingPlaybackWorker(PlaybackWorker):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._format = None
-        self._queue = queue.Queue(maxsize=8)
+        self._queue = queue.Queue(maxsize=MAX_PENDING_AUDIO)
 
     def enqueue(self, wav_bytes: bytes) -> None:
         if self._stop_event.is_set() or not wav_bytes:
@@ -353,30 +379,40 @@ class StreamingPlaybackWorker(PlaybackWorker):
                     proc = None
                 if proc is None:
                     proc = subprocess.Popen(
-                        ["pacat", "--playback", "--raw", "--format=s16le",
-                         f"--rate={rate}", f"--channels={channels}",
-                         "--latency-msec=40", f"--device={device}"],
+                        audio_io.playback_command(device, rate, channels),
                         stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL, env=_clean_env(),
                     )
                     self._proc, self._format = proc, fmt
+            step = max(1, int(rate * PLAY_SLICE_S)) * channels * width
+            end = 0.0
+            for offset in range(0, len(pcm), step):
+                if not self._wait_turn(generation):
+                    return
+                piece = pcm[offset:offset + step]
                 self._set_playing(True)
-            started = time.monotonic()
-            proc.stdin.write(pcm)
-            proc.stdin.flush()
+                end = max(end, time.monotonic()) + len(piece) / (rate * channels * width)
+                proc.stdin.write(piece)
+                proc.stdin.flush()
+                # Poco audio adelantado: así la pausa es casi inmediata.
+                if not self._drain(proc, generation, end - PLAY_SLICE_S):
+                    return
             # Mantener el estado de reproducción sin cerrar la conexión entre frases.
-            end = started + len(pcm) / (rate * channels * width) + 0.04
-            while time.monotonic() < end and not self._stop_event.wait(0.02):
-                with self._lock:
-                    if generation != self._generation:
-                        return
-                if proc.poll() is not None:
-                    raise OSError("La salida PCM terminó inesperadamente.")
+            self._drain(proc, generation, end + 0.04)
         except Exception as exc:
             with self._lock:
                 cancelled = generation != self._generation or self._stop_event.is_set()
             if not cancelled:
                 self.on_error(self.side, f"No se pudo reproducir el fragmento: {exc}")
+
+    def _drain(self, proc, generation: int, until: float) -> bool:
+        while time.monotonic() < until and not self._stop_event.wait(0.02):
+            with self._lock:
+                if generation != self._generation:
+                    return False
+            if proc.poll() is not None:
+                raise OSError("La salida PCM terminó inesperadamente.")
+        return True
 
     def interrupt(self) -> None:
         super().interrupt()
@@ -402,7 +438,7 @@ class AudioBridge:
         driver_factory: Callable[[dict[str, Any]], SeamlessDriver] = SeamlessDriver.from_config,
     ) -> None:
         self.store = store
-        self.audio = audio or VirtualAudioManager()
+        self.audio = audio or create_audio_manager(store.get)
         self._driver_factory = driver_factory
         self._lock = threading.RLock()
         self._running = False
@@ -412,7 +448,7 @@ class AudioBridge:
         self._capture_procs: dict[str, subprocess.Popen[bytes] | None] = {"a": None, "b": None}
         self._playbacks: dict[str, PlaybackWorker] = {}
         self._job_queue: queue.Queue[tuple[str, bytes, int, dict[str, Any]] | None] = queue.Queue()
-        self._worker_thread: threading.Thread | None = None
+        self._remote_queue: queue.Queue = queue.Queue()
         self._subtitle_executor: ThreadPoolExecutor | None = None
         self._events: deque[dict[str, Any]] = deque(maxlen=MAX_EVENTS)
         self._next_event_id = 1
@@ -508,7 +544,8 @@ class AudioBridge:
                 copy = dict(event)
                 copy["warnings"] = list(event.get("warnings") or [])
                 turns.append(copy)
-            queued = self._job_queue.qsize() + sum(self._processing.values())
+            queued = (self._job_queue.qsize() + self._remote_queue.qsize()
+                      + sum(self._processing.values()))
             return {
                 "running": running,
                 "status": "running" if running else "stopped",
@@ -539,7 +576,7 @@ class AudioBridge:
             self._playing = {"a": False, "b": False}
             self._capture_procs = {"a": None, "b": None}
 
-        for binary in ("parec", "paplay", "pacat"):
+        for binary in audio_io.required_binaries():
             if shutil.which(binary) is None:
                 raise AudioBridgeError(
                     f"no se encontró '{binary}'; instala pulseaudio-utils"
@@ -554,13 +591,14 @@ class AudioBridge:
         stop_event = threading.Event()
         with self._lock:
             self._stop_event = stop_event
-            self._job_queue = queue.Queue(maxsize=4)
+            self._job_queue = queue.Queue(maxsize=MAX_PENDING_JOBS)
+            self._remote_queue = queue.Queue(maxsize=MAX_PENDING_JOBS)
             playback_class = StreamingPlaybackWorker if cfg.get("streaming", True) else PlaybackWorker
             self._work_dir.mkdir(parents=True, exist_ok=True)
             self._playbacks = {
                 "a": playback_class(
                     "a",
-                    device_provider=lambda: MIC_SINK,
+                    device_provider=self.audio.mic_playback_device,
                     on_playing=self._set_playing,
                     on_error=self._set_side_error,
                     work_dir=self._work_dir,
@@ -572,6 +610,7 @@ class AudioBridge:
                     on_playing=self._set_playing,
                     on_error=self._set_side_error,
                     work_dir=self._work_dir,
+                    hold=self._hold_remote,
                 ),
             }
             self._subtitle_executor = ThreadPoolExecutor(
@@ -580,14 +619,15 @@ class AudioBridge:
             self._running = True
             self._started_at = time.monotonic()
             threads: list[threading.Thread] = []
-            worker = threading.Thread(
-                target=self._worker_loop, args=(stop_event,), name="seamless-worker", daemon=True
-            )
-            self._worker_thread = worker
-            threads.append(worker)
+            # Un trabajador por lado: tu voz no retrasa la del interlocutor.
+            for side, jobs in (("a", self._job_queue), ("b", self._remote_queue)):
+                threads.append(threading.Thread(
+                    target=self._worker_loop, args=(stop_event, jobs),
+                    name=f"seamless-worker-{side}", daemon=True,
+                ))
             for side, source, threshold_key in (
                 ("a", cfg.get("physical_mic") or "@DEFAULT_SOURCE@", "vad_threshold"),
-                ("b", f"{CALL_SINK}.monitor", "remote_vad_threshold"),
+                ("b", self.audio.call_capture_source(), "remote_vad_threshold"),
             ):
                 thread = threading.Thread(
                     target=self._capture_loop,
@@ -604,6 +644,10 @@ class AudioBridge:
         if cfg.get("pipeline") == "local":
             threading.Thread(target=self._warmup, name="seamless-warmup", daemon=True).start()
 
+    def _hold_remote(self) -> bool:
+        """En modo «wait» la traducción remota calla mientras hablas."""
+        return self._capturing["a"] and self.store.get().get("overlap", "wait") == "wait"
+
     def _warmup(self) -> None:
         try:
             local_pipeline.get_default_pipeline().warmup()
@@ -619,9 +663,8 @@ class AudioBridge:
             procs = list(self._capture_procs.values())
             playbacks = list(self._playbacks.values())
             executor = self._subtitle_executor
-            worker = self._worker_thread
             threads = list(self._threads)
-            job_queue = self._job_queue
+            job_queues = (self._job_queue, self._remote_queue)
             stop_event.set()
             self._subtitle_executor = None
         if executor is not None:
@@ -634,15 +677,14 @@ class AudioBridge:
                     pass
         for playback in playbacks:
             playback.stop()
-        try:
-            job_queue.put_nowait(None)
-        except Exception:
-            pass
+        for jobs in job_queues:
+            try:
+                jobs.put_nowait(None)
+            except queue.Full:
+                pass
         for thread in threads:
             if thread is not threading.current_thread() and thread.is_alive():
                 thread.join(timeout=1.5)
-        if worker is not None and worker.is_alive() and worker is not threading.current_thread():
-            worker.join(timeout=1.5)
         with self._lock:
             self._capture_procs = {"a": None, "b": None}
             self._capturing = {"a": False, "b": False}
@@ -651,7 +693,6 @@ class AudioBridge:
             self._levels = {"a": 0.0, "b": 0.0}
             self._playbacks = {}
             self._subtitle_executor = None
-            self._worker_thread = None
             self._threads = []
             if self._running is False:
                 self._last_latency = {
@@ -681,18 +722,7 @@ class AudioBridge:
             if cfg.get("streaming", True) else int(cfg["max_utterance_ms"]),
             streaming=bool(cfg.get("streaming", True)),
         )
-        cmd = [
-            "parec",
-            "--raw",
-            "--format=s16le",
-            f"--rate={SAMPLE_RATE}",
-            f"--channels={CHANNELS}",
-            "--latency-msec=20",
-            "--process-time-msec=20",
-            f"--device={source}",
-            "--client-name=Seamless Driver",
-            f"--stream-name=Seamless Driver {side}",
-        ]
+        cmd = audio_io.capture_command(source, side, SAMPLE_RATE, CHANNELS)
         while not stop_event.is_set():
             proc: subprocess.Popen[bytes] | None = None
             try:
@@ -725,7 +755,8 @@ class AudioBridge:
                     now_capturing = segmenter.capturing
                     with self._lock:
                         self._capturing[side] = now_capturing
-                    if not was_capturing and now_capturing and side == "a":
+                    if (not was_capturing and now_capturing and side == "a"
+                            and self.store.get().get("overlap", "wait") == "interrupt"):
                         with self._lock:
                             self._epochs["b"] += 1
                         playback_b = self._playbacks.get("b")
@@ -742,8 +773,9 @@ class AudioBridge:
                             if stop_event.is_set():
                                 break
                             turn_cfg["_epoch"] = self._epochs[side]
+                            jobs = self._job_queue if side == "a" else self._remote_queue
                             try:
-                                self._job_queue.put_nowait((side, wav, event_id, turn_cfg))
+                                jobs.put_nowait((side, wav, event_id, turn_cfg))
                             except queue.Full:
                                 self._update_event(
                                     event_id, status="error",
@@ -771,6 +803,7 @@ class AudioBridge:
                         except Exception:
                             pass
                     with self._lock:
+                        self._capturing[side] = False
                         if self._capture_procs.get(side) is proc:
                             self._capture_procs[side] = None
                     if not stop_event.is_set() and exited not in (0, None):
@@ -790,8 +823,8 @@ class AudioBridge:
             return cfg["language_a"], cfg["language_b"], int(cfg["speaker_b"])
         return cfg["language_b"], cfg["language_a"], int(cfg["speaker_a"])
 
-    def _worker_loop(self, stop_event: threading.Event) -> None:
-        jobs = self._job_queue
+    def _worker_loop(self, stop_event: threading.Event, jobs: queue.Queue | None = None) -> None:
+        jobs = self._job_queue if jobs is None else jobs
         while not stop_event.is_set():
             try:
                 job = jobs.get(timeout=0.2)

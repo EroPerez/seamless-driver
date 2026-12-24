@@ -6,12 +6,12 @@ import threading
 import wave
 from pathlib import Path
 
-from local_pipeline import LocalPipeline, LocalPipelineError
+from local_pipeline import LocalPipeline, LocalPipelineError, venv_python
 
 
 def app_dir():
     root = Path(__file__).resolve().parent
-    if (root / "venv-xtts/bin/python").is_file():
+    if venv_python(root / "venv-xtts").is_file():
         return root
     return Path(os.environ.get("XDG_DATA_HOME", "~/.local/share")).expanduser() / "seamless-driver"
 
@@ -37,7 +37,7 @@ def validate_reference(filename):
 def status(reference=""):
     root = app_dir()
     files = ("config.json", "model.pth", "vocab.json", "speakers_xtts.pth")
-    installed = (root / "venv-xtts/bin/python").is_file() and all(
+    installed = venv_python(root / "venv-xtts").is_file() and all(
         (root / "models/xtts-v2" / name).is_file() for name in files
     )
     message = "XTTS instalado; selecciona tu grabación WAV."
@@ -58,7 +58,7 @@ class XttsPipeline(LocalPipeline):
     def __init__(self):
         super().__init__()
         root = app_dir()
-        self._python_bin = root / "venv-xtts/bin/python"
+        self._python_bin = venv_python(root / "venv-xtts")
         self._models_dir = root / "models/xtts-v2"
         self._script = Path(__file__).with_name("xtts_worker.py")
 

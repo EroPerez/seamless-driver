@@ -195,14 +195,16 @@ echo "Instalando Seamless Driver en $APP_DIR…"
 install -d "$APP_DIR/static" "$APP_DIR/assets" "$BIN_DIR" "$ICON_DIR" "$APPLICATIONS_DIR"
 for file in seamless_driver.py virtual_audio.py audio_bridge.py daemon.py desktop.py app.py \
   local_pipeline.py local_worker.py install_local_models.py xtts_pipeline.py \
-  xtts_worker.py install_xtts.py; do
+  xtts_worker.py install_xtts.py audio_io.py i18n.py gtk_combo.py gtk_tools.py; do
   install -m 0755 "$SCRIPT_DIR/$file" "$APP_DIR/$file"
 done
 install -m 0644 "$SCRIPT_DIR/requirements-local.txt" "$APP_DIR/requirements-local.txt"
 install -m 0644 "$SCRIPT_DIR/requirements-xtts.txt" "$APP_DIR/requirements-xtts.txt"
+rm -f "$APP_DIR/static/panel.html"
 install -m 0644 "$SCRIPT_DIR"/static/* "$APP_DIR/static/"
-install -m 0644 "$SCRIPT_DIR/assets/io.github.seamlessdriver.App.svg" "$APP_DIR/assets/"
+install -m 0644 "$SCRIPT_DIR/assets/io.github.seamlessdriver.App.svg" "$SCRIPT_DIR/assets/seamless-driver.ico" "$APP_DIR/assets/"
 install -m 0644 "$SCRIPT_DIR/README.md" "$APP_DIR/README.md"
+install -D -m 0644 "$SCRIPT_DIR/docs/SERVIDORES.md" "$APP_DIR/docs/SERVIDORES.md"
 install -m 0644 "$SCRIPT_DIR/assets/io.github.seamlessdriver.App.svg" "$ICON_FILE"
 
 install_local_runtime

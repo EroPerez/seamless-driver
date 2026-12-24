@@ -1,0 +1,2 @@
+# Audio en Windows y macOS (incluye PortAudio).
+sounddevice>=0.5

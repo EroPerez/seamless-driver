@@ -138,7 +138,104 @@ LANGUAGES: dict[str, str] = {
     "zul": "Zulu",
 }
 
+# Nombres en español para el selector de idiomas. Si falta alguno se usa el
+# nombre inglés de LANGUAGES o el propio código.
+LANG_NAMES_ES: dict[str, str] = {
+    "afr": "Afrikáans",
+    "amh": "Amárico",
+    "ara": "Árabe",
+    "arb": "Árabe estándar",
+    "asm": "Asamés",
+    "azj": "Azerbaiyano",
+    "bel": "Bielorruso",
+    "ben": "Bengalí",
+    "bos": "Bosnio",
+    "bul": "Búlgaro",
+    "cat": "Catalán",
+    "ces": "Checo",
+    "ckb": "Kurdo central",
+    "cmn": "Chino mandarín",
+    "cym": "Galés",
+    "dan": "Danés",
+    "deu": "Alemán",
+    "ell": "Griego",
+    "eng": "Inglés",
+    "est": "Estonio",
+    "eus": "Euskera",
+    "fin": "Finés",
+    "fra": "Francés",
+    "glg": "Gallego",
+    "guj": "Guyaratí",
+    "hau": "Hausa",
+    "heb": "Hebreo",
+    "hin": "Hindi",
+    "hrv": "Croata",
+    "hun": "Húngaro",
+    "hye": "Armenio",
+    "ibo": "Igbo",
+    "ind": "Indonesio",
+    "isl": "Islandés",
+    "ita": "Italiano",
+    "jav": "Javanés",
+    "jpn": "Japonés",
+    "kan": "Canarés",
+    "kat": "Georgiano",
+    "kaz": "Kazajo",
+    "khm": "Jemer",
+    "kir": "Kirguís",
+    "kor": "Coreano",
+    "lao": "Lao",
+    "lin": "Lingala",
+    "lit": "Lituano",
+    "lvs": "Letón",
+    "mal": "Malayalam",
+    "mar": "Maratí",
+    "mkd": "Macedonio",
+    "mlt": "Maltés",
+    "mri": "Maorí",
+    "mya": "Birmano",
+    "nld": "Neerlandés",
+    "npi": "Nepalí",
+    "nor": "Noruego",
+    "nya": "Chichewa",
+    "oci": "Occitano",
+    "ory": "Odia",
+    "pcm": "Pidgin nigeriano",
+    "pes": "Persa",
+    "plt": "Malgache de las tierras altas",
+    "pol": "Polaco",
+    "por": "Portugués",
+    "pus": "Pastún",
+    "ron": "Rumano",
+    "rus": "Ruso",
+    "slk": "Eslovaco",
+    "slv": "Esloveno",
+    "sna": "Shona",
+    "snd": "Sindí",
+    "som": "Somalí",
+    "spa": "Español",
+    "srp": "Serbio",
+    "sun": "Sundanés",
+    "swh": "Suajili",
+    "swe": "Sueco",
+    "tam": "Tamil",
+    "tel": "Telugu",
+    "tgk": "Tayiko",
+    "tgl": "Tagalo",
+    "tha": "Tailandés",
+    "tur": "Turco",
+    "ukr": "Ucraniano",
+    "urd": "Urdu",
+    "uzn": "Uzbeko",
+    "vie": "Vietnamita",
+    "wol": "Wólof",
+    "xho": "Xhosa",
+    "yor": "Yoruba",
+    "zul": "Zulú",
+}
+
 DEFAULT_CONFIG: dict[str, Any] = {
+    "ui_language": "auto",
     "base_url": DEFAULT_BASE_URL,
     "api_key": "",
     "language_a": "spa",
@@ -153,6 +250,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "remote_vad_threshold": 0.012,
     "physical_mic": "",
     "physical_output": "",
+    "overlap": "wait",
+    "virtual_mic_device": "",
+    "call_capture_device": "",
     "silence_ms": 700,
     "streaming": True,
     "stream_chunk_ms": 4000,
@@ -495,6 +595,9 @@ def validate_config(raw: dict[str, Any]) -> dict[str, Any]:
         ),
         "physical_mic": str(merged.get("physical_mic") or "").strip(),
         "physical_output": str(merged.get("physical_output") or "").strip(),
+        "overlap": str(merged["overlap"]).strip().lower(),
+        "virtual_mic_device": str(merged.get("virtual_mic_device") or "").strip(),
+        "call_capture_device": str(merged.get("call_capture_device") or "").strip(),
         "silence_ms": _as_int(merged["silence_ms"], "silence_ms", 200, 5000),
         "streaming": _as_bool(merged["streaming"]),
         "stream_chunk_ms": _as_int(merged["stream_chunk_ms"], "stream_chunk_ms", 1500, 10000),
@@ -507,12 +610,48 @@ def validate_config(raw: dict[str, Any]) -> dict[str, Any]:
         "input_device": str(merged.get("input_device") or ""),
         "output_device": str(merged.get("output_device") or ""),
         "endpoints": _clean_endpoints(merged["endpoints"]),
+        "ui_language": str(merged["ui_language"]).strip().lower(),
     }
+    if clean["ui_language"] not in ("auto", "es", "en"):
+        raise ValueError("ui_language debe ser 'auto', 'es' o 'en'")
+    if clean["overlap"] not in ("wait", "mix", "interrupt"):
+        raise ValueError("overlap debe ser 'wait', 'mix' o 'interrupt'")
     if clean["pipeline"] not in _PIPELINES:
         raise ValueError("pipeline debe ser 'local', 's2st' o 'cascade'")
     if clean["min_utterance_ms"] > clean["max_utterance_ms"]:
         raise ValueError("min_utterance_ms no puede superar max_utterance_ms")
     return clean
+
+
+CAPTION_GAP_S = 10.0
+
+
+def clip_tail(text: str, limit: int) -> str:
+    """Recorta por el principio: en un subtítulo interesa lo último."""
+    if len(text) <= limit:
+        return text
+    tail = text[-limit:]
+    return "… " + tail.split(" ", 1)[-1]
+
+
+def caption_groups(turns: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+    """Une los fragmentos seguidos de la misma persona en una sola frase."""
+    groups: list[list[dict[str, Any]]] = []
+    for turn in turns:
+        if turn.get("status") == "cancelled" and not turn.get("translated_text"):
+            continue
+        last = groups[-1][-1] if groups else None
+        if (last is not None and last.get("side") == turn.get("side")
+                and float(turn.get("ts") or 0) - float(last.get("ts") or 0) <= CAPTION_GAP_S):
+            groups[-1].append(turn)
+        else:
+            groups.append([turn])
+    return groups
+
+
+def caption_text(group: list[dict[str, Any]], key: str, limit: int) -> str:
+    parts = (str(turn.get(key) or "").strip() for turn in group)
+    return clip_tail(" ".join(part for part in parts if part), limit)
 
 
 class ConfigStore:
