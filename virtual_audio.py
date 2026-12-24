@@ -18,8 +18,11 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import threading
 from typing import Any
+
+import audio_io
 
 MIC_SINK = "seamless_driver_mic_sink"
 MIC_SOURCE = "seamless_driver_mic"
@@ -59,6 +62,12 @@ class VirtualAudioManager:
     def __init__(self, pactl: str = "pactl") -> None:
         self.pactl = pactl
         self._lock = threading.RLock()
+
+    def mic_playback_device(self) -> str:
+        return MIC_SINK
+
+    def call_capture_source(self) -> str:
+        return f"{CALL_SINK}.monitor"
 
     # -- infraestructura ------------------------------------------------------
 
@@ -268,3 +277,98 @@ class VirtualAudioManager:
             except VirtualAudioError:
                 continue
         return unloaded
+
+
+# Windows y macOS no permiten crear dispositivos virtuales desde la app: se usan
+# cables ya instalados. Por sistema: dónde reproduce el puente tu voz traducida,
+# de dónde captura la llamada y qué hay que elegir en la app de llamadas.
+_CABLES: dict[str, dict[str, Any]] = {
+    "win32": {
+        "mic_play": ("CABLE Input",),
+        "call_record": ("CABLE-B Output", "CABLE-A Output", "VoiceMeeter Out"),
+        "app_mic": "CABLE Output",
+        "app_speaker": "la entrada del segundo cable (CABLE-B o CABLE-A Input, o VoiceMeeter Input)",
+        "install": "instala VB-CABLE y VB-CABLE A+B desde https://vb-audio.com/Cable/",
+    },
+    "darwin": {
+        "mic_play": ("BlackHole 2ch",),
+        "call_record": ("BlackHole 16ch",),
+        "app_mic": "BlackHole 2ch",
+        "app_speaker": "BlackHole 16ch",
+        "install": "ejecuta: brew install blackhole-2ch blackhole-16ch",
+    },
+}
+_VIRTUAL_HINTS = ("cable", "blackhole", "voicemeeter")
+
+
+class PortAudioDeviceManager:
+    """Misma interfaz que VirtualAudioManager para Windows y macOS."""
+
+    def __init__(self, config_provider=None, platform: str = sys.platform) -> None:
+        self._config = config_provider or dict
+        self._spec = _CABLES.get(platform, _CABLES["darwin"])
+
+    def _find(self, key: str, kind: str, names: tuple[str, ...]) -> str:
+        """Nombre completo del dispositivo elegido o detectado; vacío si falta."""
+        chosen = str(self._config().get(key) or "")
+        available = audio_io.device_names(kind)
+        for wanted in (chosen,) if chosen else names:
+            for name in available:
+                if wanted.lower() in name.lower():
+                    return name
+        return ""
+
+    def mic_playback_device(self) -> str:
+        # Si falta, se devuelve el nombre esperado para que falle con ese texto
+        # en lugar de sonar por los altavoces.
+        return (self._find("virtual_mic_device", "output", self._spec["mic_play"])
+                or self._spec["mic_play"][0])
+
+    def call_capture_source(self) -> str:
+        return (self._find("call_capture_device", "input", self._spec["call_record"])
+                or self._spec["call_record"][0])
+
+    def virtual_status(self) -> dict[str, Any]:
+        try:
+            mic = self._find("virtual_mic_device", "output", self._spec["mic_play"])
+            call = self._find("call_capture_device", "input", self._spec["call_record"])
+            error = ""
+        except (ImportError, OSError) as exc:
+            mic = call = ""
+            error = f"no se puede acceder al audio (instala sounddevice): {exc}"
+        if not error and not (mic and call):
+            error = "faltan cables virtuales: " + self._spec["install"]
+        return {
+            "ready": bool(mic and call),
+            "call_sink": bool(call),
+            "mic_sink": bool(mic),
+            "mic_source": bool(mic),
+            "call_app_mic": self._spec["app_mic"],
+            "call_app_speaker": self._spec["app_speaker"],
+            "error": error,
+        }
+
+    def ensure_virtual_devices(self) -> dict[str, Any]:
+        return {**self.virtual_status(), "loaded": []}
+
+    def list_devices(self) -> dict[str, list[dict[str, str]]]:
+        result: dict[str, list[dict[str, str]]] = {}
+        for label, kind in (("microphones", "input"), ("outputs", "output")):
+            try:
+                names = audio_io.device_names(kind)
+            except (ImportError, OSError):
+                names = []
+            result[label] = [
+                {"name": name, "description": name} for name in names
+                if not any(hint in name.lower() for hint in _VIRTUAL_HINTS)
+            ]
+        return result
+
+    def teardown(self) -> list[str]:
+        return []  # los cables los instala y quita el usuario
+
+
+def create_audio_manager(config_provider=None):
+    if sys.platform.startswith("linux"):
+        return VirtualAudioManager()
+    return PortAudioDeviceManager(config_provider)

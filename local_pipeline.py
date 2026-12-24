@@ -13,7 +13,7 @@ import base64
 import atexit
 import json
 import os
-import selectors
+import queue
 import subprocess
 import threading
 import time
@@ -99,15 +99,20 @@ def models_dir() -> Path:
     return xdg / "seamless-driver" / "models"
 
 
+def venv_python(env: Path) -> Path:
+    """Intérprete de un entorno virtual en cualquier sistema."""
+    return env / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+
 def python_bin() -> Path:
     override = os.environ.get("SEAMLESS_DRIVER_LOCAL_PYTHON_BIN")
     if override:
         return Path(override).expanduser()
-    local = BASE_DIR / "venv" / "bin" / "python"
+    local = venv_python(BASE_DIR / "venv")
     if local.is_file():
         return local
     xdg = Path(os.environ.get("XDG_DATA_HOME", "~/.local/share")).expanduser()
-    return xdg / "seamless-driver" / "venv" / "bin" / "python"
+    return venv_python(xdg / "seamless-driver" / "venv")
 
 
 def worker_script() -> Path:
@@ -153,6 +158,8 @@ class LocalPipeline:
         self._lock = threading.RLock()
         self._proc: subprocess.Popen[bytes] | None = None
         self._buffer = b""
+        # (proceso, cola, hilo): select() no sirve con tuberías en Windows.
+        self._reader = None
         self._models_dir = models_dir()
         self._python_bin = python_bin()
         self._script = worker_script()
@@ -184,6 +191,9 @@ class LocalPipeline:
                         proc.kill()
                         proc.wait()
         finally:
+            reader, self._reader = self._reader, None
+            if reader is not None and reader[0] is proc:
+                reader[2].join(timeout=1.0)  # antes de cerrar su descriptor
             for stream in (proc.stdin, proc.stdout):
                 try:
                     if stream is not None:
@@ -235,12 +245,33 @@ class LocalPipeline:
         self._buffer = b""
         return proc
 
+    def _output_locked(self, proc: subprocess.Popen[bytes]) -> queue.Queue:
+        """Cola con la salida del proceso, alimentada por un hilo lector."""
+        if self._reader is None or self._reader[0] is not proc:
+            chunks: queue.Queue = queue.Queue()
+            descriptor = proc.stdout.fileno()
+
+            def pump() -> None:
+                while True:
+                    try:
+                        chunk = os.read(descriptor, 65536)
+                    except OSError:
+                        chunk = b""
+                    chunks.put(chunk)
+                    if not chunk:
+                        return
+
+            thread = threading.Thread(target=pump, name="seamless-local-read", daemon=True)
+            thread.start()
+            self._reader = (proc, chunks, thread)
+        return self._reader[1]
+
     def _read_line_locked(
         self, proc: subprocess.Popen[bytes], timeout: float
     ) -> dict[str, Any]:
         if proc.stdout is None:
             raise LocalPipelineError("El motor rápido local no tiene salida estándar.")
-        descriptor = proc.stdout.fileno()
+        chunks = self._output_locked(proc)
         deadline = time.monotonic() + max(0.1, timeout)
         while True:
             newline = self._buffer.find(b"\n")
@@ -264,24 +295,13 @@ class LocalPipeline:
                 raise LocalPipelineError(
                     "El motor rápido local tardó demasiado en responder."
                 )
-            selector = selectors.DefaultSelector()
             try:
-                selector.register(descriptor, selectors.EVENT_READ)
-                ready = selector.select(remaining)
-            finally:
-                selector.close()
-            if not ready:
+                chunk = chunks.get(timeout=remaining)
+            except queue.Empty:
                 self._close_locked()
                 raise LocalPipelineError(
                     "El motor rápido local tardó demasiado en responder."
-                )
-            try:
-                chunk = os.read(descriptor, 65536)
-            except OSError as exc:
-                self._close_locked()
-                raise LocalPipelineError(
-                    f"Se perdió la conexión con el motor rápido local: {exc}"
-                ) from exc
+                ) from None
             if not chunk:
                 code = proc.poll()
                 self._close_locked()

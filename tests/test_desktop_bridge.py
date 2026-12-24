@@ -288,6 +288,12 @@ class VirtualAudioTests(unittest.TestCase):
 
 
 class FakeAudioForBridge:
+    def mic_playback_device(self):
+        return MIC_SINK
+
+    def call_capture_source(self):
+        return f"{CALL_SINK}.monitor"
+
     def ensure_virtual_devices(self):
         return {
             "ready": True,

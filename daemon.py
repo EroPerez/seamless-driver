@@ -9,6 +9,7 @@ app GTK4. Se instala como servicio de usuario de systemd.
 from __future__ import annotations
 
 import argparse
+import errno
 import json
 import os
 import signal
@@ -17,32 +18,27 @@ import threading
 import time
 import traceback
 import urllib.parse
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import webbrowser
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
 import local_pipeline
+import xtts_pipeline
+from app import STATIC_DIR, ApiError, SeamlessHandler
 from audio_bridge import AudioBridge, AudioBridgeError
 from seamless_driver import (
     ConfigStore,
     SeamlessDriver,
     SeamlessError,
-    detect_gufo,
     validate_config,
 )
-from virtual_audio import VirtualAudioManager
+from virtual_audio import VirtualAudioManager, create_audio_manager
 
 VERSION = "2.0.0"
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = int(os.environ.get("SEAMLESS_DRIVER_DAEMON_PORT", "8766"))
 MAX_JSON_BODY = 1024 * 1024
-
-
-class ApiError(Exception):
-    def __init__(self, message: str, status: int = 400, code: str = "bad_request") -> None:
-        super().__init__(message)
-        self.status = status
-        self.code = code
 
 
 class DaemonContext:
@@ -57,7 +53,7 @@ class DaemonContext:
         port: int = DEFAULT_PORT,
     ) -> None:
         self.store = store or ConfigStore()
-        self.audio = audio or VirtualAudioManager()
+        self.audio = audio or create_audio_manager(self.store.get)
         self.bridge = bridge or AudioBridge(self.store, audio=self.audio)
         self.port = port
         self.started_at = time.time()
@@ -169,9 +165,10 @@ class DaemonContext:
             self._stop_event.wait(3.0)
 
 
-class DaemonHandler(BaseHTTPRequestHandler):
+class DaemonHandler(SeamlessHandler):
+    """La web de app.py (interfaz y herramientas) más el control del puente."""
+
     server_version = f"SeamlessDriverDaemon/{VERSION}"
-    protocol_version = "HTTP/1.1"
 
     @property
     def context(self) -> DaemonContext:
@@ -182,26 +179,6 @@ class DaemonHandler(BaseHTTPRequestHandler):
             sys.stderr.write("[seamless-daemon] %s %s\n" % (self.command, self.path))
 
     # -- helpers --------------------------------------------------------------
-
-    def _send(self, status: int, body: bytes, content_type: str) -> None:
-        self.send_response(status)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.end_headers()
-        if self.command != "HEAD":
-            try:
-                self.wfile.write(body)
-            except (BrokenPipeError, ConnectionResetError):
-                pass
-
-    def _json(self, payload: Any, status: int = 200) -> None:
-        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        self._send(status, body, "application/json; charset=utf-8")
-
-    def _error(self, status: int, message: str, code: str = "error") -> None:
-        self._json({"error": message, "code": code}, status)
 
     def _read_json(self, *, optional: bool = False) -> dict[str, Any]:
         raw_length = self.headers.get("Content-Length")
@@ -226,6 +203,13 @@ class DaemonHandler(BaseHTTPRequestHandler):
             raise ApiError("se esperaba un objeto JSON")
         return data
 
+    def _check_origin(self) -> None:
+        """Impide que una web ajena abierta en el navegador controle el puente."""
+        origin = self.headers.get("Origin")
+        if origin and urllib.parse.urlparse(origin).netloc != self.headers.get("Host"):
+            self.close_connection = True
+            raise ApiError("origen no permitido", 403, "forbidden")
+
     # -- routing --------------------------------------------------------------
 
     def do_GET(self) -> None:  # noqa: N802
@@ -233,49 +217,32 @@ class DaemonHandler(BaseHTTPRequestHandler):
         try:
             if path == "/api/state":
                 self._json(self.context.snapshot())
-            elif path == "/api/config":
-                self._json({"config": self.context.store.get()})
             elif path == "/api/devices":
-                data = self.context.refresh_audio(force=True)
-                self._json(data)
+                self._json(self.context.refresh_audio(force=True))
             elif path == "/api/health":
                 self._health({})
-            elif path == "/api/endpoints/gufo":
-                self._json(detect_gufo())
             elif path == "/api/version":
                 self._json({"version": VERSION, "pid": os.getpid()})
             else:
-                self._error(404, "ruta no encontrada", "not_found")
+                super().do_GET()
         except ApiError as exc:
-            self._error(exc.status, str(exc), exc.code)
+            self._error_json(exc.status, str(exc), exc.code)
         except Exception as exc:  # pragma: no cover - red de seguridad
             traceback.print_exc()
-            self._error(500, f"error interno: {exc}", "internal")
-
-    def do_HEAD(self) -> None:  # noqa: N802
-        self.do_GET()
+            self._error_json(500, f"error interno: {exc}", "internal")
 
     def do_PUT(self) -> None:  # noqa: N802
-        path = urllib.parse.urlparse(self.path).path
         try:
-            if path == "/api/config":
-                patch = self._read_json()
-                try:
-                    updated = self.context.store.update(patch)
-                except ValueError as exc:
-                    raise ApiError(str(exc)) from exc
-                self._json({"config": updated})
-            else:
-                self._error(404, "ruta no encontrada", "not_found")
+            self._check_origin()
         except ApiError as exc:
-            self._error(exc.status, str(exc), exc.code)
-        except Exception as exc:  # pragma: no cover
-            traceback.print_exc()
-            self._error(500, f"error interno: {exc}", "internal")
+            self._error_json(exc.status, str(exc), exc.code)
+            return
+        super().do_PUT()
 
     def do_POST(self) -> None:  # noqa: N802
         path = urllib.parse.urlparse(self.path).path
         try:
+            self._check_origin()
             if path == "/api/health":
                 self._health(self._read_json(optional=True))
             elif path == "/api/bridge/start":
@@ -288,15 +255,32 @@ class DaemonHandler(BaseHTTPRequestHandler):
                 self.context.bridge.clear_turns()
                 self._json(self.context.snapshot())
             elif path == "/api/devices/refresh":
-                data = self.context.refresh_audio(force=True)
-                self._json(data)
+                self._json(self.context.refresh_audio(force=True))
+            elif path == "/api/voice-reference":
+                self._save_voice_reference()
             else:
-                self._error(404, "ruta no encontrada", "not_found")
+                super().do_POST()
         except ApiError as exc:
-            self._error(exc.status, str(exc), exc.code)
+            self._error_json(exc.status, str(exc), exc.code)
         except Exception as exc:  # pragma: no cover
             traceback.print_exc()
-            self._error(500, f"error interno: {exc}", "internal")
+            self._error_json(500, f"error interno: {exc}", "internal")
+
+    # El navegador no puede dar una ruta local: la grabación se sube y se guarda.
+    def _save_voice_reference(self) -> None:
+        audio = self._read_body(20 * 1024 * 1024)
+        target = self.context.store.path.parent / "voice-reference.wav"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        draft = target.with_suffix(".tmp")
+        try:
+            draft.write_bytes(audio)
+            xtts_pipeline.validate_reference(str(draft))
+            os.replace(draft, target)
+        except ValueError as exc:
+            raise ApiError(str(exc)) from exc
+        finally:
+            draft.unlink(missing_ok=True)
+        self._json({"path": str(target)})
 
     # -- acciones -------------------------------------------------------------
 
@@ -334,9 +318,14 @@ class DaemonHandler(BaseHTTPRequestHandler):
             )
             return
         except Exception as exc:
-            self._error(500, f"error interno: {exc}", "internal")
+            self._error_json(500, f"error interno: {exc}", "internal")
             return
         self._json(self.context.snapshot())
+
+
+class _Server(ThreadingHTTPServer):
+    # En Windows SO_REUSEADDR permitiría dos servicios en el mismo puerto.
+    allow_reuse_address = os.name != "nt"
 
 
 def create_server(
@@ -349,9 +338,11 @@ def create_server(
     bridge: AudioBridge | None = None,
 ) -> ThreadingHTTPServer:
     ctx = context or DaemonContext(store=store, audio=audio, bridge=bridge, port=port)
-    server = ThreadingHTTPServer((host, port), DaemonHandler)
+    server = _Server((host, port), DaemonHandler)
     server.daemon_threads = True
     server.context = ctx  # type: ignore[attr-defined]
+    server.store = ctx.store  # type: ignore[attr-defined]
+    server.static_dir = STATIC_DIR  # type: ignore[attr-defined]
     return server
 
 
@@ -370,10 +361,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="descarga los dispositivos virtuales y termina",
     )
+    parser.add_argument("--open", action="store_true", help="abre el panel en el navegador")
     args = parser.parse_args(argv)
 
     if args.teardown_audio:
-        manager = VirtualAudioManager()
+        manager = create_audio_manager()
         unloaded = manager.teardown()
         print(f"Módulos virtuales descargados: {', '.join(unloaded) or 'ninguno'}")
         return 0
@@ -386,14 +378,16 @@ def main(argv: list[str] | None = None) -> int:
 
     config_file = Path(args.config).expanduser() if args.config else None
     store = ConfigStore(config_file)
-    audio = VirtualAudioManager()
+    audio = create_audio_manager(store.get)
     bridge = AudioBridge(store, audio=audio)
     context = DaemonContext(store=store, audio=audio, bridge=bridge, port=args.port)
     try:
         server = create_server(args.host, args.port, context=context)
     except OSError as exc:
         # Si ya hay otro daemon local, se considera arranque idempotente.
-        if getattr(exc, "errno", None) in (98, 48):
+        if exc.errno == errno.EADDRINUSE or getattr(exc, "winerror", None) == 10048:
+            if args.open:
+                webbrowser.open(f"http://127.0.0.1:{args.port}/")
             print(f"Seamless Driver daemon ya está escuchando en {args.host}:{args.port}")
             return 0
         print(f"Error: no puedo abrir {args.host}:{args.port}: {exc}", file=sys.stderr)
@@ -404,6 +398,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Configuración: {store.path}")
     print(f"API SeamlessM4T: {store.get()['base_url']}")
     sys.stdout.flush()
+    if args.open:
+        webbrowser.open(f"http://127.0.0.1:{args.port}/")
 
     stopping = threading.Event()
 

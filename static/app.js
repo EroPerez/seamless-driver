@@ -3,30 +3,12 @@
 
   const $ = (id) => document.getElementById(id);
 
-  const LANGUAGES = [
-    ["spa", "Español"], ["eng", "Inglés"], ["fra", "Francés"], ["deu", "Alemán"],
-    ["ita", "Italiano"], ["por", "Portugués"], ["cat", "Catalán"], ["glg", "Gallego"],
-    ["eus", "Vasco"], ["nld", "Neerlandés"], ["swe", "Sueco"], ["nor", "Noruego"],
-    ["dan", "Danés"], ["fin", "Finés"], ["isl", "Islandés"], ["pol", "Polaco"],
-    ["ces", "Checo"], ["slk", "Eslovaco"], ["hun", "Húngaro"], ["ron", "Rumano"],
-    ["bul", "Búlgaro"], ["hrv", "Croata"], ["srp", "Serbio"], ["slv", "Esloveno"],
-    ["lit", "Lituano"], ["lvs", "Letón"], ["est", "Estonio"], ["ell", "Griego"],
-    ["rus", "Ruso"], ["ukr", "Ucraniano"], ["bel", "Bielorruso"], ["tur", "Turco"],
-    ["ara", "Árabe"], ["arb", "Árabe (MSA)"], ["heb", "Hebreo"], ["pes", "Persa"],
-    ["hin", "Hindi"], ["urd", "Urdu"], ["ben", "Bengalí"], ["tam", "Tamil"],
-    ["tel", "Telugu"], ["mar", "Maratí"], ["guj", "Guyaratí"], ["kan", "Canarés"],
-    ["mal", "Malabar"], ["cmn", "Chino mandarín"], ["jpn", "Japonés"], ["kor", "Coreano"],
-    ["vie", "Vietnamita"], ["tha", "Tailandés"], ["ind", "Indonesio"], ["tgl", "Filipino"],
-    ["mya", "Birmano"], ["khm", "Jemer"], ["swh", "Suajili"], ["afr", "Afrikáans"],
-    ["amh", "Amárico"], ["hau", "Hausa"], ["ibo", "Igbo"], ["yor", "Yoruba"],
-    ["zul", "Zulú"], ["xho", "Xhosa"], ["som", "Somalí"], ["oci", "Occitano"],
-  ];
-  const LANGUAGE_NAMES = Object.fromEntries(LANGUAGES);
+  const t = window.I18n.t;
   const LANG_RE = /^[a-zA-Z][a-zA-Z0-9_-]{1,11}$/;
 
   function pipelineTag(value) {
     if (value === "local") return "Local";
-    if (value === "cascade") return "Cascada";
+    if (value === "cascade") return t("Cascada");
     return "S2ST";
   }
 
@@ -95,7 +77,7 @@
 
   function languageLabel(code) {
     const key = String(code || "").toLowerCase();
-    return LANGUAGE_NAMES[key] || key.toUpperCase() || "—";
+    return namesEs[key] || englishNames[key] || key.toUpperCase() || "—";
   }
 
   function normalizeLang(value) {
@@ -152,33 +134,6 @@
     }
   }
 
-  // --------------------------------------------------------------- pestañas
-
-  function setTab(name) {
-    if (name !== "live" && convo.sessionRunning) stopSession();
-    if (name !== "live") {
-      stopPreview();
-      stopPlayback();
-    }
-    document.querySelectorAll(".tab").forEach((tab) => {
-      const active = tab.dataset.tab === name;
-      tab.classList.toggle("is-active", active);
-      tab.setAttribute("aria-selected", active ? "true" : "false");
-    });
-    document.querySelectorAll(".panel").forEach((panel) => {
-      const active = panel.id === `panel-${name}`;
-      panel.classList.toggle("is-active", active);
-      panel.hidden = !active;
-    });
-    if (name === "settings") refreshDevices(false);
-  }
-
-  function bindTabs() {
-    document.querySelectorAll(".tab").forEach((tab) => {
-      tab.addEventListener("click", () => setTab(tab.dataset.tab));
-    });
-  }
-
   // ------------------------------------------------------------ configuración
 
   async function loadConfig() {
@@ -189,7 +144,7 @@
       config = { ...FALLBACK_CONFIG, ...(data.config || {}) };
     } catch (err) {
       config = { ...FALLBACK_CONFIG };
-      showToast(`No se pudo leer la configuración: ${err.message}`, "error");
+      showToast(t("No se pudo leer la configuración: {0}", err.message), "error");
     }
     applyConfigToUI();
   }
@@ -207,135 +162,6 @@
     if (options.toast) showToast(options.toast, "success");
     return config;
   }
-
-  async function loadEndpointSpec() {
-    const res = await fetch("/api/endpoints");
-    if (!res.ok) throw await responseError(res);
-    endpointSpec = await res.json();
-    const root = $("endpointFields");
-    root.replaceChildren();
-    for (const [op, spec] of Object.entries(endpointSpec.functions)) {
-      const block = makeEl("fieldset", "endpoint-block");
-      block.appendChild(makeEl("legend", "", spec.name));
-      const grid = makeEl("div", "settings-fields");
-      const addField = (key, label, input) => {
-        const field = makeEl("label", key === "url" ? "field wide" : "field");
-        field.appendChild(makeEl("span", "", label));
-        input.id = `endpoint-${op}-${key}`;
-        field.appendChild(input);
-        grid.appendChild(field);
-      };
-      const textInput = (type = "text") => {
-        const input = makeEl("input");
-        input.type = type;
-        input.autocomplete = "off";
-        input.spellcheck = false;
-        return input;
-      };
-      const url = textInput();
-      url.placeholder = "Servidor principal";
-      addField("url", "URL o ruta", url);
-      const format = makeEl("select");
-      for (const [value, label] of Object.entries(spec.formats)) {
-        const option = makeEl("option", "", label);
-        option.value = value;
-        format.appendChild(option);
-      }
-      addField("format", "Formato", format);
-      addField("model", "Modelo (opcional)", textInput());
-      addField("api_key", "API key propia (opcional)", textInput("password"));
-      if (op === "tts") addField("voice", "Voz (Gufo y OpenAI)", textInput());
-      block.appendChild(grid);
-      root.appendChild(block);
-    }
-  }
-
-  function applyEndpoints(endpoints) {
-    for (const [op, entry] of Object.entries(endpoints || {})) {
-      for (const [key, value] of Object.entries(entry)) {
-        const input = $(`endpoint-${op}-${key}`);
-        if (input) input.value = value;
-      }
-    }
-  }
-
-  function collectEndpoints() {
-    const endpoints = {};
-    if (!endpointSpec) return endpoints;
-    for (const op of Object.keys(endpointSpec.functions)) {
-      endpoints[op] = {};
-      for (const key of ["url", "format", "model", "api_key", "voice"]) {
-        const input = $(`endpoint-${op}-${key}`);
-        if (input) endpoints[op][key] = input.value.trim();
-      }
-    }
-    return endpoints;
-  }
-
-  function applyConfigToUI() {
-    const cfg = config;
-    $("langA").value = cfg.language_a;
-    $("langB").value = cfg.language_b;
-    $("autoTurnToggle").checked = Boolean(cfg.auto_turn);
-
-    $("textLangFrom").value = cfg.language_a;
-    $("textLangTo").value = cfg.language_b;
-    $("textSpeaker").value = cfg.speaker_b;
-    $("voiceSource").value = cfg.language_a;
-    $("voiceTarget").value = cfg.language_b;
-    $("voiceSpeaker").value = cfg.speaker_b;
-    $("ttsLang").value = cfg.language_b;
-    $("ttsSpeaker").value = cfg.speaker_b;
-
-    $("setBaseUrl").value = cfg.base_url;
-    $("setTimeout").value = cfg.timeout_s;
-    $("setApiKey").value = cfg.api_key || "";
-    applyEndpoints(cfg.endpoints);
-    $("setLangA").value = cfg.language_a;
-    $("setLangB").value = cfg.language_b;
-    $("setSpeakerA").value = cfg.speaker_a;
-    $("setSpeakerB").value = cfg.speaker_b;
-    $("setPipeline").value = cfg.pipeline;
-    $("setFallback").checked = Boolean(cfg.fallback);
-    $("setSubtitles").checked = Boolean(cfg.subtitles);
-    $("setAutoTurn").checked = Boolean(cfg.auto_turn);
-    $("setVadThreshold").value = cfg.vad_threshold;
-    $("vadValue").textContent = Number(cfg.vad_threshold).toFixed(3);
-    $("setSilenceMs").value = cfg.silence_ms;
-    $("setMinUtterance").value = cfg.min_utterance_ms;
-    $("setMaxUtterance").value = cfg.max_utterance_ms;
-
-    setSelectValue("setInputDevice", cfg.input_device || "");
-    setSelectValue("setOutputDevice", cfg.output_device || "");
-
-    $("statPipeline").textContent = pipelineTag(cfg.pipeline);
-    $("routeEndpoint").textContent = cfg.base_url;
-    const routeTitle = document.querySelector("#routeS2st strong");
-    if (routeTitle) {
-      routeTitle.textContent =
-        cfg.pipeline === "local"
-          ? "Traducción local"
-          : cfg.pipeline === "s2st"
-            ? "Traducción S2ST"
-            : "Traducción en cascada";
-    }
-    const routeSmall = $("routeS2stText");
-    if (routeSmall && !convo.lastError && !convo.processing && !convo.playing) {
-      routeSmall.textContent =
-        cfg.pipeline === "local"
-          ? "Whisper + Opus-MT + Piper"
-          : cfg.pipeline === "s2st"
-            ? "Voz a voz directa"
-            : "ASR → T2TT → TTS";
-    }
-    updateLanguageLabels();
-    updateModeUI();
-    if (!convo.sessionRunning) {
-      updateSessionUI();
-      updateRouteUI();
-    }
-  }
-
   function setSelectValue(id, value) {
     const select = $(id);
     if (!select) return;
@@ -343,7 +169,7 @@
     if (!exists && value) {
       const opt = document.createElement("option");
       opt.value = value;
-      opt.textContent = "Dispositivo guardado (no disponible)";
+      opt.textContent = t("Dispositivo guardado (no disponible)");
       select.appendChild(opt);
     }
     select.value = value || "";
@@ -368,7 +194,7 @@
     const a = normalizeLang($("langA").value);
     const b = normalizeLang($("langB").value);
     if (!LANG_RE.test(a) || !LANG_RE.test(b)) {
-      showToast("Usa códigos de idioma como spa, eng o fra.", "error");
+      showToast(t("Usa códigos de idioma como spa, eng o fra."), "error");
       $("langA").value = config.language_a;
       $("langB").value = config.language_b;
       return;
@@ -381,7 +207,7 @@
     try {
       await persistConfig({ language_a: a, language_b: b });
     } catch (err) {
-      showToast(`No se pudo guardar el idioma: ${err.message}`, "error");
+      showToast(t("No se pudo guardar el idioma: {0}", err.message), "error");
       $("langA").value = config.language_a;
       $("langB").value = config.language_b;
     }
@@ -396,13 +222,12 @@
       speaker_b: config.speaker_a,
     };
     try {
-      await persistConfig(swap, { toast: "Idiomas y voces intercambiados" });
+      await persistConfig(swap, { toast: t("Idiomas y voces intercambiados") });
     } catch (err) {
-      showToast(`No se pudo intercambiar: ${err.message}`, "error");
+      showToast(t("No se pudo intercambiar: {0}", err.message), "error");
     }
   }
-
-  function bindSettings() {
+  function bindDeckOptions() {
     document.querySelectorAll(".seg-btn[data-mode]").forEach((btn) => {
       btn.addEventListener("click", () => {
         if (convo.mode === btn.dataset.mode) return;
@@ -420,7 +245,7 @@
         await persistConfig({ auto_turn: value });
       } catch (err) {
         event.target.checked = config.auto_turn;
-        showToast(`No se pudo guardar: ${err.message}`, "error");
+        showToast(t("No se pudo guardar: {0}", err.message), "error");
       }
     });
 
@@ -436,175 +261,6 @@
       });
     });
 
-    $("openAudioSettings").addEventListener("click", () => {
-      setTab("settings");
-      setTimeout(() => {
-        $("setInputDevice").focus();
-        $("setInputDevice").scrollIntoView({ block: "center", behavior: "smooth" });
-      }, 60);
-    });
-
-    $("setVadThreshold").addEventListener("input", (event) => {
-      $("vadValue").textContent = Number(event.target.value).toFixed(3);
-    });
-
-    $("settingsForm").addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const saveStatus = $("saveStatus");
-      saveStatus.className = "save-status";
-      const patch = {
-        base_url: $("setBaseUrl").value.trim(),
-        timeout_s: Number($("setTimeout").value),
-        api_key: $("setApiKey").value.trim(),
-        endpoints: collectEndpoints(),
-        language_a: normalizeLang($("setLangA").value),
-        language_b: normalizeLang($("setLangB").value),
-        speaker_a: Number($("setSpeakerA").value),
-        speaker_b: Number($("setSpeakerB").value),
-        pipeline: $("setPipeline").value,
-        fallback: $("setFallback").checked,
-        subtitles: $("setSubtitles").checked,
-        auto_turn: $("setAutoTurn").checked,
-        vad_threshold: Number($("setVadThreshold").value),
-        silence_ms: Number($("setSilenceMs").value),
-        min_utterance_ms: Number($("setMinUtterance").value),
-        max_utterance_ms: Number($("setMaxUtterance").value),
-        input_device: $("setInputDevice").value,
-        output_device: $("setOutputDevice").value,
-      };
-      for (const [key, value] of Object.entries(patch)) {
-        if (typeof value === "number" && !Number.isFinite(value)) {
-          saveStatus.textContent = `Valor inválido en ${key}.`;
-          saveStatus.classList.add("is-error");
-          return;
-        }
-      }
-      const button = $("saveSettings");
-      button.disabled = true;
-      try {
-        await persistConfig(patch, { toast: "Ajustes guardados" });
-        saveStatus.textContent = "Ajustes guardados.";
-        refreshHealth(false);
-      } catch (err) {
-        saveStatus.textContent = `No se pudo guardar: ${err.message}`;
-        saveStatus.classList.add("is-error");
-        showToast(`No se pudo guardar: ${err.message}`, "error");
-      } finally {
-        button.disabled = false;
-      }
-    });
-
-    document.querySelectorAll("[data-preset]").forEach((button) => {
-      button.addEventListener("click", async () => {
-        if (!endpointSpec) return;
-        if (button.dataset.preset !== "gufo") {
-          applyEndpoints(endpointSpec.presets[button.dataset.preset]);
-          return;
-        }
-        button.disabled = true;
-        try {
-          const res = await fetch("/api/endpoints/gufo");
-          if (!res.ok) throw await responseError(res);
-          const data = await res.json();
-          if (data.detected.length) applyEndpoints(data.endpoints);
-          showToast(data.message, data.detected.length ? "success" : "error");
-        } catch (err) {
-          showToast(`No se pudo buscar Gufo: ${err.message}`, "error");
-        } finally {
-          button.disabled = false;
-        }
-      });
-    });
-
-    $("testConnBtn").addEventListener("click", async () => {
-      const detail = $("healthDetail");
-      detail.className = "health-detail";
-      detail.textContent = "Probando conexión…";
-      const button = $("testConnBtn");
-      button.disabled = true;
-      try {
-        const res = await fetch("/api/health", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            base_url: $("setBaseUrl").value.trim(),
-            timeout_s: Number($("setTimeout").value),
-            api_key: $("setApiKey").value.trim(),
-            endpoints: collectEndpoints(),
-          }),
-        });
-        const data = await res.json();
-        applyHealthResult(data);
-        if (!data.ok) throw new Error(data.error || "sin respuesta");
-        showToast("Conexión correcta", "success");
-      } catch (err) {
-        detail.classList.add("is-error");
-        detail.textContent = `Sin conexión: ${err.message}`;
-        setConnPill("offline", "Sin conexión", err.message);
-        showToast(`Sin conexión: ${err.message}`, "error");
-      } finally {
-        button.disabled = false;
-      }
-    });
-
-    $("refreshDevices").addEventListener("click", () => refreshDevices(true));
-  }
-
-  // ------------------------------------------------------------- conexión M4T
-
-  function setConnPill(state, text, title) {
-    const pill = $("connStatus");
-    pill.dataset.state = state;
-    $("connText").textContent = text;
-    if (title) pill.title = title;
-  }
-
-  function applyHealthResult(data) {
-    const detail = $("healthDetail");
-    if (data && data.ok) {
-      const health = data.health || {};
-      const modalities = Array.isArray(health.modalities) ? health.modalities.join(" · ") : "";
-      setConnPill(
-        "online",
-        health.model_name ? `M4T ${health.version || "ok"}` : "Conectado",
-        (data.endpoints || []).map((item) => `${item.name}: ${item.url}`).join("\n") || data.base_url
-      );
-      if (detail) {
-        detail.className = "health-detail is-ok";
-        detail.textContent = [
-          health.model_name || "servidores conectados",
-          health.status || "ok",
-          modalities,
-        ].filter(Boolean).join(" · ");
-      }
-    } else if (data) {
-      const error = data.error || "sin respuesta";
-      setConnPill("offline", "Sin conexión", error);
-      if (detail) {
-        detail.className = "health-detail is-error";
-        detail.textContent = error;
-      }
-    }
-  }
-
-  async function refreshHealth(showError) {
-    if (showError || $("connStatus").dataset.state === "checking") {
-      setConnPill("checking", "Comprobando…");
-    }
-    try {
-      const res = await fetch("/api/health", { cache: "no-store" });
-      const data = await res.json();
-      applyHealthResult(data);
-      if (!data.ok && showError) showToast(`Sin conexión: ${data.error || "error"}`, "error");
-    } catch (err) {
-      setConnPill("offline", "Sin conexión", err.message);
-      const detail = $("healthDetail");
-      if (detail) {
-        detail.className = "health-detail is-error";
-        detail.textContent = err.message;
-      }
-      if (showError) showToast(`No se pudo comprobar la conexión: ${err.message}`, "error");
-    }
   }
 
   // ------------------------------------------------------------- dispositivos
@@ -613,10 +269,10 @@
     if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
     try {
       const devices = await navigator.mediaDevices.enumerateDevices();
-      populateDeviceSelect("setInputDevice", devices.filter((d) => d.kind === "audioinput"), "Micrófono", config.input_device);
-      populateDeviceSelect("setOutputDevice", devices.filter((d) => d.kind === "audiooutput"), "Altavoz", config.output_device);
+      populateDeviceSelect("setInputDevice", devices.filter((d) => d.kind === "audioinput"), t("Micrófono"), config.input_device);
+      populateDeviceSelect("setOutputDevice", devices.filter((d) => d.kind === "audiooutput"), t("Altavoz"), config.output_device);
     } catch (err) {
-      if (showToastOnError) showToast(`No se pudieron listar los dispositivos: ${err.message}`, "error");
+      if (showToastOnError) showToast(t("No se pudieron listar los dispositivos: {0}", err.message), "error");
     }
   }
 
@@ -627,7 +283,7 @@
     select.replaceChildren();
     const defaultOpt = document.createElement("option");
     defaultOpt.value = "";
-    defaultOpt.textContent = "Sistema / predeterminado";
+    defaultOpt.textContent = t("Sistema / predeterminado");
     select.appendChild(defaultOpt);
     devices.forEach((device, index) => {
       const opt = document.createElement("option");
@@ -638,7 +294,7 @@
     setSelectValue(id, wanted);
     if (id === "setOutputDevice" && devices.length && typeof HTMLMediaElement.prototype.setSinkId !== "function") {
       const note = select.parentElement && select.parentElement.querySelector("small");
-      if (note) note.textContent = "Este navegador no permite elegir salida; se usará la del sistema.";
+      if (note) note.textContent = t("Este navegador no permite elegir salida; se usará la del sistema.");
     }
   }
 
@@ -650,9 +306,9 @@
     });
     const caption = $("deckCaption");
     if (convo.mode === "hands-free") {
-      caption.textContent = "Pulsa iniciar, permite el micrófono y habla cuando tu lado esté activo.";
+      caption.textContent = t("Pulsa iniciar, permite el micrófono y habla cuando tu lado esté activo.");
     } else {
-      caption.textContent = "Pulsa iniciar y mantén pulsado el botón del lado que habla; al soltar se traduce.";
+      caption.textContent = t("Pulsa iniciar y mantén pulsado el botón del lado que habla; al soltar se traduce.");
     }
   }
 
@@ -694,7 +350,7 @@
     const btnUse = btn.querySelector("use");
     btn.classList.toggle("is-running", running);
     btn.setAttribute("aria-pressed", running ? "true" : "false");
-    btnText.textContent = running ? "Detener sesión" : "Iniciar conversación";
+    btnText.textContent = running ? t("Detener sesión") : t("Iniciar conversación");
     if (btnUse) btnUse.setAttribute("href", running ? "#i-stop" : "#i-mic");
 
     const padA = $("padA");
@@ -702,15 +358,15 @@
     const hintA = $("padHintA");
     const hintB = $("padHintB");
     [padA, padB].forEach((pad) => pad.classList.remove("is-active", "is-recording", "is-processing", "is-dimmed"));
-    hintA.textContent = "En espera";
-    hintB.textContent = "En espera";
+    hintA.textContent = t("En espera");
+    hintB.textContent = t("En espera");
 
     if (!running) {
       if (convo.mode === "ptt") {
-        hintA.textContent = "Inicia la sesión para hablar";
-        hintB.textContent = "Inicia la sesión para hablar";
+        hintA.textContent = t("Inicia la sesión para hablar");
+        hintB.textContent = t("Inicia la sesión para hablar");
       }
-      $("turnStatus").textContent = "Listo para empezar";
+      $("turnStatus").textContent = t("Listo para empezar");
       $("turnStatus").dataset.tone = "";
       return;
     }
@@ -728,9 +384,9 @@
       const pad = side === "a" ? padA : padB;
       pad.classList.add("is-active", "is-processing");
       inactivePad.classList.add("is-dimmed");
-      (side === "a" ? hintA : hintB).textContent = "Traduciendo…";
-      (side === "a" ? hintB : hintA).textContent = "Preparando respuesta";
-      status.textContent = `Traduciendo turno de ${side.toUpperCase()}…`;
+      (side === "a" ? hintA : hintB).textContent = t("Traduciendo…");
+      (side === "a" ? hintB : hintA).textContent = t("Preparando respuesta");
+      status.textContent = t("Traduciendo turno de {0}…", side.toUpperCase());
       return;
     }
 
@@ -740,33 +396,33 @@
       const targetPad = convo.playingSide === "a" ? padA : padB;
       sourcePad.classList.add("is-dimmed");
       targetPad.classList.add("is-active", "is-recording");
-      (sourceSide === "a" ? hintA : hintB).textContent = "Turno enviado";
-      (convo.playingSide === "a" ? hintA : hintB).textContent = `Reproduciendo · ${convo.playingLang || ""}`;
+      (sourceSide === "a" ? hintA : hintB).textContent = t("Turno enviado");
+      (convo.playingSide === "a" ? hintA : hintB).textContent = t("Reproduciendo · {0}", convo.playingLang || "");
       status.dataset.tone = convo.playingSide === "a" ? "a" : "b";
-      status.textContent = `Escucha ${convo.playingSide === "a" ? "A" : "B"} · ${languageLabel(convo.playingLang)}`;
+      status.textContent = t("Escucha {0} · {1}", convo.playingSide === "a" ? "A" : "B", languageLabel(convo.playingLang));
       return;
     }
 
     if (convo.capturing) {
       activePad.classList.add("is-active", "is-recording");
       inactivePad.classList.add("is-dimmed");
-      activeHint.textContent = convo.mode === "ptt" ? "Grabando… suelta para enviar" : "Escuchando…";
-      inactiveHint.textContent = "En espera";
-      status.textContent = `Habla ${active.toUpperCase()} · ${languageLabel(sideLang(active))}`;
+      activeHint.textContent = convo.mode === "ptt" ? t("Grabando… suelta para enviar") : t("Escuchando…");
+      inactiveHint.textContent = t("En espera");
+      status.textContent = t("Habla {0} · {1}", active.toUpperCase(), languageLabel(sideLang(active)));
       return;
     }
 
     activePad.classList.add("is-active");
     if (convo.mode === "ptt") {
       inactivePad.classList.add("is-dimmed");
-      activeHint.textContent = "Mantén pulsado para hablar";
-      inactiveHint.textContent = "Siguiente turno";
-      status.textContent = `Turno de ${active.toUpperCase()} · mantén pulsado`;
+      activeHint.textContent = t("Mantén pulsado para hablar");
+      inactiveHint.textContent = t("Siguiente turno");
+      status.textContent = t("Turno de {0} · mantén pulsado", active.toUpperCase());
     } else {
       inactivePad.classList.add("is-dimmed");
-      activeHint.textContent = "Cuando quieras";
-      inactiveHint.textContent = "En espera";
-      status.textContent = `Turno de ${active.toUpperCase()} · escuchando`;
+      activeHint.textContent = t("Cuando quieras");
+      inactiveHint.textContent = t("En espera");
+      status.textContent = t("Turno de {0} · escuchando", active.toUpperCase());
     }
   }
 
@@ -781,20 +437,20 @@
 
   function updateRouteUI() {
     const running = convo.sessionRunning;
-    setRouteNode("routeMic", running ? "live" : "idle", running ? "abierto · permiso concedido" : "sin permiso");
+    setRouteNode("routeMic", running ? "live" : "idle", running ? t("abierto · permiso concedido") : t("sin permiso"));
 
     if (!running) {
-      setRouteNode("routeVad", "idle", "en espera");
+      setRouteNode("routeVad", "idle", t("en espera"));
     } else if (convo.processing) {
-      setRouteNode("routeVad", "done", "turno completado");
+      setRouteNode("routeVad", "done", t("turno completado"));
     } else if (convo.playing) {
-      setRouteNode("routeVad", "idle", "en pausa mientras suena el audio");
+      setRouteNode("routeVad", "idle", t("en pausa mientras suena el audio"));
     } else if (convo.mode === "ptt") {
-      setRouteNode("routeVad", convo.pttHold ? "live" : "live", convo.pttHold ? "grabando voz" : "esperando pulsación");
+      setRouteNode("routeVad", convo.pttHold ? "live" : "live", convo.pttHold ? t("grabando voz") : t("esperando pulsación"));
     } else if (convo.capturing) {
-      setRouteNode("routeVad", "live", "voz detectada");
+      setRouteNode("routeVad", "live", t("voz detectada"));
     } else {
-      setRouteNode("routeVad", "live", "escuchando el turno activo");
+      setRouteNode("routeVad", "live", t("escuchando el turno activo"));
     }
 
     const s2stSmall = $("routeS2st").querySelector("small");
@@ -806,24 +462,24 @@
           : "ASR → T2TT → TTS";
     const pipelineBusyText =
       config.pipeline === "local"
-        ? "transcribiendo, traduciendo y sintetizando en local"
+        ? t("transcribiendo, traduciendo y sintetizando en local")
         : config.pipeline === "s2st"
           ? "enviando a /v1/audio/translations"
           : "ASR → T2TT → TTS en curso";
     if (convo.processing) {
       setRouteNode("routeS2st", "live", pipelineBusyText);
     } else if (convo.lastError) {
-      setRouteNode("routeS2st", "error", "falló el último turno");
+      setRouteNode("routeS2st", "error", t("falló el último turno"));
     } else if (convo.playing) {
-      setRouteNode("routeS2st", "done", "traducción recibida");
+      setRouteNode("routeS2st", "done", t("traducción recibida"));
     } else if (s2stSmall) {
       setRouteNode("routeS2st", "idle", pipelineIdleText);
     }
 
     if (convo.playing) {
-      setRouteNode("routeSpk", "live", `sonando en ${convo.playingLang || "destino"}`);
+      setRouteNode("routeSpk", "live", t("sonando en {0}", convo.playingLang || "destino"));
     } else {
-      setRouteNode("routeSpk", "idle", config.output_device ? "salida seleccionada" : "salida del sistema");
+      setRouteNode("routeSpk", "idle", config.output_device ? t("salida seleccionada") : t("salida del sistema"));
     }
     updateStats();
   }
@@ -841,7 +497,7 @@
       return;
     }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      throw new Error("este navegador no permite capturar micrófono");
+      throw new Error(t("este navegador no permite capturar micrófono"));
     }
     releaseMicrophone();
     const baseAudio = {
@@ -857,7 +513,7 @@
       stream = await navigator.mediaDevices.getUserMedia({ audio, video: false });
     } catch (err) {
       if (deviceId) {
-        showToast("No se encontró el micrófono guardado; usando el predeterminado.", "error");
+        showToast(t("No se encontró el micrófono guardado; usando el predeterminado."), "error");
         stream = await navigator.mediaDevices.getUserMedia({ audio: baseAudio, video: false });
       } else {
         throw err;
@@ -866,7 +522,7 @@
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) {
       stream.getTracks().forEach((track) => track.stop());
-      throw new Error("este navegador no soporta Web Audio");
+      throw new Error(t("este navegador no soporta Web Audio"));
     }
     const ctx = new AudioCtx();
     await ctx.resume();
@@ -890,7 +546,7 @@
     stream.getAudioTracks().forEach((track) => {
       track.addEventListener("ended", () => {
         if (convo.micReady) {
-          showToast("El micrófono se desconectó.", "error");
+          showToast(t("El micrófono se desconectó."), "error");
           stopSession();
         }
       });
@@ -929,7 +585,7 @@
     return audio.setSinkId(id).catch((err) => {
       if (!sinkWarningShown) {
         sinkWarningShown = true;
-        showToast(`No se pudo usar la salida elegida: ${err.message}`, "error");
+        showToast(t("No se pudo usar la salida elegida: {0}", err.message), "error");
       }
     });
   }
@@ -1003,7 +659,7 @@
     applyOutputSink(element)
       .then(() => element.play())
       .catch((err) => {
-        showToast(`No se pudo reproducir el audio: ${err.message}`, "error");
+        showToast(t("No se pudo reproducir el audio: {0}", err.message), "error");
       });
   }
 
@@ -1188,7 +844,7 @@
       return;
     }
     if (convo.processing) {
-      showToast("Espera a que termine la traducción actual.", "error");
+      showToast(t("Espera a que termine la traducción actual."), "error");
       return;
     }
     if (convo.pttHold) return;
@@ -1237,7 +893,7 @@
     if (speechMs < Math.min(180, config.min_utterance_ms) || durationMs < 120) {
       updateSessionUI();
       updateRouteUI();
-      showToast("No se detectó voz suficiente; mantén pulsado mientras hablas.", "error");
+      showToast(t("No se detectó voz suficiente; mantén pulsado mientras hablas."), "error");
       return;
     }
     const wav = encodeWav(chunks, sampleRate);
@@ -1254,7 +910,7 @@
       await ensureMicrophone();
     } catch (err) {
       btn.disabled = false;
-      showToast(`No se pudo abrir el micrófono: ${err.message}`, "error");
+      showToast(t("No se pudo abrir el micrófono: {0}", err.message), "error");
       return;
     }
     btn.disabled = false;
@@ -1321,7 +977,7 @@
       convo.cooldownUntil = performance.now() + 300;
       updateSessionUI();
       updateRouteUI();
-      showToast(`No se pudo traducir el turno: ${err.message}`, "error");
+      showToast(t("No se pudo traducir el turno: {0}", err.message), "error");
       return;
     }
     if (epoch !== convo.sessionEpoch) return;
@@ -1361,7 +1017,7 @@
     convo.playing = false;
     convo.playingSide = null;
     convo.playingLang = null;
-    if (!played) showToast("El navegador no pudo reproducir el audio; pulsa reproducir en el turno.", "error");
+    if (!played) showToast(t("El navegador no pudo reproducir el audio; pulsa reproducir en el turno."), "error");
     convo.activeSide = config.auto_turn ? targetSide : side;
     convo.cooldownUntil = performance.now() + 260;
     resetTurnBuffers();
@@ -1372,8 +1028,8 @@
   async function fetchTranscript(entry, audioBlob, sourceLang, targetLang, translatedText = "") {
     const params = new URLSearchParams({ source_lang: sourceLang, target_lang: targetLang });
     if (translatedText) params.set("translated_text", translatedText);
-    entry.setOriginalText("Transcribiendo…", true);
-    entry.setTranslatedText("Traduciendo…", true);
+    entry.setOriginalText(t("Transcribiendo…"), true);
+    entry.setTranslatedText(t("Traduciendo…"), true);
     try {
       const res = await fetch(`/api/conversation/transcript?${params}`, {
         method: "POST",
@@ -1382,10 +1038,10 @@
       });
       if (!res.ok) throw await responseError(res);
       const data = await res.json();
-      entry.setOriginalText(data.source_text || "(sin voz detectada)", !data.source_text);
-      entry.setTranslatedText(data.translated_text || "(sin traducción)", !data.translated_text);
+      entry.setOriginalText(data.source_text || t("(sin voz detectada)"), !data.source_text);
+      entry.setTranslatedText(data.translated_text || t("(sin traducción)"), !data.translated_text);
     } catch (err) {
-      entry.setOriginalText(`No se pudo transcribir: ${err.message}`, true);
+      entry.setOriginalText(t("No se pudo transcribir: {0}", err.message), true);
       entry.translatedBlock.hidden = true;
     }
   }
@@ -1409,20 +1065,20 @@
     }
     const replay = makeEl("button", "replay-btn");
     replay.type = "button";
-    replay.title = "Reproducir de nuevo";
-    replay.setAttribute("aria-label", "Reproducir de nuevo este turno");
+    replay.title = t("Reproducir de nuevo");
+    replay.setAttribute("aria-label", t("Reproducir de nuevo este turno"));
     replay.appendChild(svgIcon("i-play"));
     meta.appendChild(replay);
     head.appendChild(meta);
 
     const texts = makeEl("div", "turn-texts");
     const originalBlock = makeEl("div", "turn-text-block");
-    originalBlock.appendChild(makeEl("span", "turn-text-label", `Original · ${languageLabel(sourceLang)}`));
+    originalBlock.appendChild(makeEl("span", "turn-text-label", t("Original · {0}", languageLabel(sourceLang))));
     const originalEl = makeEl("p", "turn-text original");
     originalBlock.appendChild(originalEl);
 
     const translatedBlock = makeEl("div", "turn-text-block");
-    translatedBlock.appendChild(makeEl("span", "turn-text-label", `Traducción · ${languageLabel(targetLang)}`));
+    translatedBlock.appendChild(makeEl("span", "turn-text-label", t("Traducción · {0}", languageLabel(targetLang))));
     const translatedEl = makeEl("p", "turn-text translated");
     translatedBlock.appendChild(translatedEl);
 
@@ -1457,7 +1113,7 @@
         if (!blob) return;
         if (convo.sessionRunning) {
           if (convo.capturing) {
-            showToast("Termina el turno actual antes de reproducir otro.", "error");
+            showToast(t("Termina el turno actual antes de reproducir otro."), "error");
             return;
           }
           if (convo.processing || convo.playing) return;
@@ -1487,12 +1143,12 @@
       entry.setTranslatedText(data.translated_text || "—", !data.translated_text);
       if (!data.translated_text) entry.translatedEl.hidden = true;
     } else if (config.subtitles) {
-      entry.setOriginalText(data.needs_transcript ? "Transcribiendo…" : "—", true);
-      entry.setTranslatedText(data.needs_transcript ? "Traduciendo…" : "—", true);
+      entry.setOriginalText(data.needs_transcript ? t("Transcribiendo…") : "—", true);
+      entry.setTranslatedText(data.needs_transcript ? t("Traduciendo…") : "—", true);
     } else {
       originalBlock.hidden = true;
       translatedBlock.hidden = true;
-      const note = makeEl("p", "turn-text placeholder", "Audio traducido · subtítulos desactivados");
+      const note = makeEl("p", "turn-text placeholder", t("Audio traducido · subtítulos desactivados"));
       texts.appendChild(note);
       texts.style.gridTemplateColumns = "1fr";
     }
@@ -1529,12 +1185,12 @@
           return;
         }
         if (convo.processing || convo.playing) {
-          if (convo.playing) showToast("Espera a que termine el audio o detén la sesión.", "error");
+          if (convo.playing) showToast(t("Espera a que termine el audio o detén la sesión."), "error");
           return;
         }
         if (convo.capturing) {
           if (convo.activeSide === side) return;
-          showToast("Espera a que termine el turno actual.", "error");
+          showToast(t("Espera a que termine el turno actual."), "error");
           return;
         }
         if (convo.activeSide !== side) {
@@ -1596,7 +1252,6 @@
       if (document.hidden && convo.sessionRunning) stopSession();
     });
     $("clearHistory").addEventListener("click", clearHistory);
-    $("connStatus").addEventListener("click", () => refreshHealth(true));
   }
 
   // ------------------------------------------------------------------ texto
@@ -1618,7 +1273,7 @@
     });
 
     $("textInput").addEventListener("input", () => {
-      $("textCount").textContent = `${$("textInput").value.length} caracteres`;
+      $("textCount").textContent = t("{0} caracteres", $("textInput").value.length);
     });
 
     $("textInput").addEventListener("keydown", (event) => {
@@ -1635,9 +1290,9 @@
       if (!text) return;
       try {
         await navigator.clipboard.writeText(text);
-        showToast("Traducción copiada", "success");
+        showToast(t("Traducción copiada"), "success");
       } catch (err) {
-        showToast(`No se pudo copiar: ${err.message}`, "error");
+        showToast(t("No se pudo copiar: {0}", err.message), "error");
       }
     });
 
@@ -1660,7 +1315,7 @@
         const blob = await res.blob();
         playPreviewBlob(blob);
       } catch (err) {
-        showToast(`No se pudo sintetizar la voz: ${err.message}`, "error");
+        showToast(t("No se pudo sintetizar la voz: {0}", err.message), "error");
       } finally {
         button.disabled = false;
       }
@@ -1670,14 +1325,14 @@
   async function doTranslateText() {
     const text = $("textInput").value.trim();
     if (!text) {
-      showToast("Escribe un texto para traducir.", "error");
+      showToast(t("Escribe un texto para traducir."), "error");
       $("textInput").focus();
       return;
     }
     const source = normalizeLang($("textLangFrom").value);
     const target = normalizeLang($("textLangTo").value);
     if (!LANG_RE.test(source) || !LANG_RE.test(target)) {
-      showToast("Revisa los códigos de idioma de origen y destino.", "error");
+      showToast(t("Revisa los códigos de idioma de origen y destino."), "error");
       return;
     }
     const button = $("translateBtn");
@@ -1706,12 +1361,12 @@
       $("copyBtn").disabled = false;
       $("speakBtn").disabled = false;
     } catch (err) {
-      output.textContent = `No se pudo traducir: ${err.message}`;
+      output.textContent = t("No se pudo traducir: {0}", err.message);
       output.dataset.value = "";
       output.classList.add("is-empty");
       $("copyBtn").disabled = true;
       $("speakBtn").disabled = true;
-      showToast(`No se pudo traducir: ${err.message}`, "error");
+      showToast(t("No se pudo traducir: {0}", err.message), "error");
     } finally {
       setButtonBusy(button, false);
     }
@@ -1759,12 +1414,12 @@
       if (!selectedFile) return;
       const language = normalizeLang($("voiceSource").value);
       if (!LANG_RE.test(language)) {
-        showToast("Indica un código de idioma de origen válido.", "error");
+        showToast(t("Indica un código de idioma de origen válido."), "error");
         return;
       }
       const button = $("asrBtn");
       button.disabled = true;
-      showVoiceResult("Transcribiendo…", "", null);
+      showVoiceResult(t("Transcribiendo…"), "", null);
       try {
         const params = new URLSearchParams({ language, filename: selectedFile.name });
         const res = await fetch(`/api/asr?${params}`, {
@@ -1774,10 +1429,10 @@
         });
         if (!res.ok) throw await responseError(res);
         const data = await res.json();
-        showVoiceResult(`Transcripción · ASR (${data.latency_ms} ms)`, data.text || "(sin texto)", null);
+        showVoiceResult(t("Transcripción · ASR ({0} ms)", data.latency_ms), data.text || t("(sin texto)"), null);
       } catch (err) {
-        showVoiceResult("Error al transcribir", err.message, null);
-        showToast(`No se pudo transcribir: ${err.message}`, "error");
+        showVoiceResult(t("Error al transcribir"), err.message, null);
+        showToast(t("No se pudo transcribir: {0}", err.message), "error");
       } finally {
         button.disabled = false;
       }
@@ -1789,12 +1444,12 @@
       const target = normalizeLang($("voiceTarget").value);
       const speaker = Number($("voiceSpeaker").value);
       if (!LANG_RE.test(source) || !LANG_RE.test(target)) {
-        showToast("Revisa los idiomas de origen y destino.", "error");
+        showToast(t("Revisa los idiomas de origen y destino."), "error");
         return;
       }
       const button = $("s2stBtn");
       button.disabled = true;
-      showVoiceResult("Traduciendo voz…", "", null);
+      showVoiceResult(t("Traduciendo voz…"), "", null);
       try {
         const params = new URLSearchParams({
           source_lang: source,
@@ -1811,13 +1466,13 @@
         const blob = await res.blob();
         const latency = res.headers.get("X-Latency-Ms");
         showVoiceResult(
-          `Voz traducida · S2ST ${latency ? `(${latency} ms)` : ""}`,
+          t("Voz traducida · S2ST {0}", latency ? `(${latency} ms)` : ""),
           `${source} → ${target} · voz ${speaker}`,
           blob
         );
       } catch (err) {
-        showVoiceResult("Error al traducir voz", err.message, null);
-        showToast(`No se pudo traducir la voz: ${err.message}`, "error");
+        showVoiceResult(t("Error al traducir voz"), err.message, null);
+        showToast(t("No se pudo traducir la voz: {0}", err.message), "error");
       } finally {
         button.disabled = false;
       }
@@ -1829,16 +1484,16 @@
       const speaker = Number($("ttsSpeaker").value);
       const status = $("ttsStatus");
       if (!text) {
-        showToast("Escribe un texto para sintetizar.", "error");
+        showToast(t("Escribe un texto para sintetizar."), "error");
         return;
       }
       if (!LANG_RE.test(language)) {
-        showToast("Indica un código de idioma válido.", "error");
+        showToast(t("Indica un código de idioma válido."), "error");
         return;
       }
       const button = $("ttsBtn");
       button.disabled = true;
-      status.textContent = "Generando voz…";
+      status.textContent = t("Generando voz…");
       try {
         const res = await fetch("/api/tts", {
           method: "POST",
@@ -1850,10 +1505,10 @@
         const latency = res.headers.get("X-Latency-Ms") || "—";
         $("ttsAudio").hidden = false;
         playPreviewBlob(blob, $("ttsAudio"));
-        status.textContent = `Voz lista en ${language} · voz ${speaker} · ${latency} ms`;
+        status.textContent = t("Voz lista en {0} · voz {1} · {2} ms", language, speaker, latency);
       } catch (err) {
-        status.textContent = `Error: ${err.message}`;
-        showToast(`No se pudo generar la voz: ${err.message}`, "error");
+        status.textContent = t("Error: {0}", err.message);
+        showToast(t("No se pudo generar la voz: {0}", err.message), "error");
       } finally {
         button.disabled = false;
       }
@@ -1874,34 +1529,854 @@
     }
   }
 
+  // ----------------------------------------------- interfaz igual al escritorio
+
+  const TOOL_VIEWS = ["live", "text", "voice"];
+  const STATE_LABELS = { idle: t("En espera"), listening: t("Escuchando"), capturing: t("Detectando voz"),
+    processing: t("Traduciendo"), speaking: t("Reproduciendo") };
+  const STATE_KINDS = { speaking: "ok", processing: "warn", capturing: "accent" };
+  const TURN_STATUS = { processing: t("Procesando voz…"), subtitling: t("Generando subtítulos…"),
+    cancelled: t("Cancelado por interrupción") };
+  const SIDE_NAMES = { a: t("Tú"), b: t("Persona remota") };
+  const DEFAULT_DEVICE = t("Predeterminado del sistema");
+
+  let namesEs = {};
+  let englishNames = {};
+  let state = null;       // último /api/state
+  let health = null;      // último /api/health
+  let online = false;
+  let settingsReady = false;
+  let saveTimer = null;
+  let saving = false;
+  let saveAgain = false;
+  let pending = false;    // arranque o parada del puente en curso
+  let turnsSignature = "";
+  let floatWindow = null;
+  const settings = {};    // clave -> { get, set }
+
+  const langName = (code) => namesEs[code] || englishNames[code] || code;
+  const langLabel = (code) => `${langName(code)} (${code})`;
+
+  async function api(path, options = {}) {
+    const res = await fetch(path, { cache: "no-store", ...options });
+    if (!res.ok) throw await responseError(res);
+    return res.json();
+  }
+
+  function setText(id, text) {
+    const node = $(id);
+    if (node.textContent !== text) node.textContent = text;
+  }
+
+  function setError(node, message) {
+    node.textContent = message;
+    node.hidden = !message;
+  }
+
+  function setPill(node, text, kind) {
+    node.textContent = text;
+    node.className = node.className.replace(/status-\w+/, `status-${kind}`);
+  }
+
+  function formatLatency(ms) {
+    if (typeof ms !== "number") return t("Sin respuestas todavía");
+    return ms >= 1000 ? t("Última respuesta: {0} s", (ms / 1000).toFixed(1).replace(".", window.I18n.decimal))
+      : t("Última respuesta: {0} ms", Math.round(ms));
+  }
+
+  function formatDuration(seconds) {
+    const total = Math.max(0, Math.floor(seconds));
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    if (hours) return `${hours} h ${minutes} min`;
+    return minutes ? `${minutes} min ${total % 60} s` : `${total} s`;
+  }
+
+  // -- vistas y menú ---------------------------------------------------------
+
+  function setTab(name) {
+    if (name !== "live") {
+      if (convo.sessionRunning) stopSession();
+      stopPreview();
+      stopPlayback();
+    }
+    document.querySelectorAll(".view-switcher button").forEach((button) => {
+      button.classList.toggle("is-active", button.dataset.view === name);
+    });
+    document.querySelectorAll(".view").forEach((view) => {
+      view.hidden = view.id !== `view-${name}`;
+    });
+    if (name === "live") refreshDevices(false);
+    if (TOOL_VIEWS.includes(name)) history.replaceState(null, "", `#${name}`);
+    else history.replaceState(null, "", name === "call" ? location.pathname : `#${name}`);
+    window.scrollTo(0, 0);
+    document.querySelector("main").scrollTop = 0;
+  }
+
+  function bindShell() {
+    const menu = $("mainMenu");
+    const openMenu = (open) => {
+      menu.hidden = !open;
+      $("menuBtn").setAttribute("aria-expanded", String(open));
+    };
+    document.querySelectorAll("[data-view]").forEach((button) => {
+      button.addEventListener("click", () => { openMenu(false); setTab(button.dataset.view); });
+    });
+    $("menuBtn").addEventListener("click", (event) => { event.stopPropagation(); openMenu(menu.hidden); });
+    document.addEventListener("click", (event) => { if (!menu.contains(event.target)) openMenu(false); });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") openMenu(false);
+      if ((event.ctrlKey || event.metaKey) && event.key === "q") quit();
+    });
+    $("aboutBtn").addEventListener("click", () => { openMenu(false); $("aboutDialog").showModal(); });
+    $("quitBtn").addEventListener("click", () => { openMenu(false); quit(); });
+    $("openAudioSettings").addEventListener("click", () => {
+      $("setInputDevice").scrollIntoView({ block: "center", behavior: "smooth" });
+      $("setInputDevice").focus();
+    });
+    for (const [id, key] of [["setInputDevice", "input_device"], ["setOutputDevice", "output_device"]]) {
+      $(id).addEventListener("change", async () => {
+        try { await persistConfig({ [key]: $(id).value }); } catch (err) { showToast(err.message); }
+      });
+    }
+    $("refreshDevices").addEventListener("click", () => refreshDevices(true));
+  }
+
+  function quit() {
+    closeFloat();
+    window.close();
+    showToast(t("Cierra esta pestaña para salir de la interfaz."));
+  }
+
+  // -- ventana flotante de subtítulos ----------------------------------------
+
+  async function openFloat() {
+    if (floatWindow && !floatWindow.closed) return;
+    try {
+      floatWindow = window.documentPictureInPicture
+        ? await window.documentPictureInPicture.requestWindow({ width: 780, height: 190 })
+        : window.open("", "seamless-subtitles", "width=780,height=190");
+    } catch (_) {
+      floatWindow = null;
+    }
+    if (!floatWindow) {
+      showToast(t("El navegador bloqueó la ventana de subtítulos."));
+      return;
+    }
+    const doc = floatWindow.document;
+    doc.title = t("Subtítulos — Seamless Driver");
+    const style = doc.createElement("link");
+    style.rel = "stylesheet";
+    style.href = `${location.origin}/static/styles.css`;
+    doc.head.replaceChildren(style);
+    const part = (tag, className, id) => {
+      const node = doc.createElement(tag);
+      node.className = className;
+      if (id) node.id = id;
+      return node;
+    };
+    const surface = part("div", "floating-surface", "floatSurface");
+    const head = part("div", "float-head");
+    head.append(part("span", "float-dot"), part("span", "float-meta", "floatMeta"), part("span", "float-state", "floatState"));
+    const lines = part("div", "float-lines");
+    lines.append(part("div", "float-previous", "floatPrevious"), part("div", "float-translation", "floatTranslation"));
+    surface.append(head, lines, part("div", "float-source", "floatSource"));
+    doc.body.className = "floating";
+    doc.body.replaceChildren(surface);
+    renderSubtitles();
+  }
+
+  function closeFloat() {
+    if (floatWindow && !floatWindow.closed) floatWindow.close();
+    floatWindow = null;
+  }
+
+  // -- puente ------------------------------------------------------------------
+
+  async function toggleBridge() {
+    const running = Boolean(state && state.bridge.running);
+    // La ventana solo puede abrirse dentro del clic del usuario.
+    if (!running && $("floatSwitch").checked && config.subtitles) openFloat();
+    pending = true;
+    renderBridgeButton(running);
+    try {
+      state = await api(`/api/bridge/${running ? "stop" : "start"}`, { method: "POST" });
+      showToast(running ? t("Puente detenido") : t("Puente iniciado"));
+    } catch (err) {
+      closeFloat();
+      showToast(t(running ? "No se pudo detener el puente: {0}" : "No se pudo iniciar el puente: {0}", err.message));
+    }
+    pending = false;
+    render();
+  }
+
+  function renderBridgeButton(running) {
+    const button = $("bridgeBtn");
+    const label = pending ? (running ? t("Deteniendo…") : t("Iniciando…"))
+      : (running ? t("Detener puente") : t("Iniciar puente"));
+    if (button.textContent !== label) {
+      button.textContent = label;
+      window.I18n.decorate(button.parentElement);
+    }
+    button.disabled = pending || !online;
+    button.classList.toggle("destructive", running);
+    button.classList.toggle("suggested", !running);
+  }
+
+  function renderStatusPill() {
+    const pill = $("headerPill");
+    if (!online) return setPill(pill, t("Servicio sin conexión"), "error");
+    if (state.bridge.running) return setPill(pill, t("Puente activo"), "ok");
+    if (!state.virtual.ready) return setPill(pill, t("Dispositivos pendientes"), "warn");
+    const local = config.pipeline === "local" && state.local.available
+      && [config.language_a, config.language_b].every((code) => ["spa", "es", "eng", "en"].includes(code));
+    if (!local && health && !health.ok) return setPill(pill, t("API sin conexión"), "warn");
+    return setPill(pill, t("Listo"), "ok");
+  }
+
+  function renderHealth() {
+    const label = $("sysHealth");
+    if (!health) {
+      setText("heroApi", t("Servidores de voz: comprobando…"));
+      label.textContent = t("Comprobando conexión…");
+      return;
+    }
+    if (health.ok) {
+      const data = health.health || {};
+      let details = data.model_name ? ` · ${data.model_name} v${data.version || "?"}` : "";
+      if (data.model_loaded === false) details += t(" · modelo sin cargar");
+      setText("heroApi", t("Servidores de voz: conectados{0}", details));
+    } else {
+      setText("heroApi", t("Servidores de voz: hay endpoints sin conexión"));
+    }
+    label.classList.toggle("error-text", !health.ok);
+    const lines = (health.endpoints || []).map((item) =>
+      `${t(item.name)}: ${item.ok ? t("conectado") : item.error || t("sin respuesta")} · ${item.url}`);
+    setText("sysHealth", lines.join("\n") || t("Sin conexión: {0}", health.error || "sin respuesta"));
+  }
+
+  async function checkHealth() {
+    try { health = await api("/api/health"); } catch (err) { health = { ok: false, error: err.message }; }
+    renderHealth();
+    if (online) renderStatusPill();
+  }
+
+  function deviceDescription(list, name) {
+    if (!name) return t("predeterminado del sistema");
+    const item = list.find((device) => device.name === name);
+    return item ? item.description : t("{0} (no disponible)", name);
+  }
+
+  function turnCard(turn) {
+    const card = makeEl("div", "turn-card");
+    const head = makeEl("div", "row");
+    const side = turn.side || "a";
+    head.appendChild(makeEl("span", `side-badge side-${side}-badge`, SIDE_NAMES[side]));
+    head.appendChild(makeEl("span", "muted", `${langName(turn.source_lang)} → ${langName(turn.target_lang)}`));
+    if (turn.ts) {
+      head.appendChild(makeEl("span", "muted push", new Date(turn.ts * 1000).toLocaleTimeString(window.I18n.lang, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })));
+    }
+    card.appendChild(head);
+    const line = (className, text) => card.appendChild(makeEl("div", className, text));
+    const translated = (turn.translated_text || "").trim();
+    const source = (turn.source_text || "").trim();
+    if (["processing", "subtitling", "cancelled"].includes(turn.status) && !translated) line("muted", TURN_STATUS[turn.status]);
+    else if (translated) line("turn-translation", translated);
+    else if (turn.error) line("error-text", t("Error: {0}", turn.error));
+    else if (turn.status === "done") {
+      line("muted", config.subtitles ? t("Turno completado.") : t("Voz traducida reproducida en el otro lado."));
+    }
+    if (source) line("turn-source muted", `«${source}»`);
+    if (turn.error && translated) line("error-text", t("Error: {0}", turn.error));
+    if (typeof turn.first_audio_queued_ms === "number") {
+      line("muted", t("Primer audio encolado: {0} s desde el cierre del fragmento.", (turn.first_audio_queued_ms / 1000).toFixed(2)));
+    }
+    if (turn.warnings && turn.warnings.length) line("muted", t("Avisos: {0}", turn.warnings.join("; ")));
+    return card;
+  }
+
+  function renderTurns(turns) {
+    const signature = JSON.stringify([config.subtitles, turns.slice(-12)]);
+    if (signature === turnsSignature) return;
+    turnsSignature = signature;
+    const box = $("callTurns");
+    if (!turns.length) {
+      box.replaceChildren(makeEl("div", "muted",
+        t("Aún no hay turnos. Inicia el puente y habla con naturalidad; cada intervención aparecerá aquí.")));
+      return;
+    }
+    box.replaceChildren(...turns.slice(-8).reverse().map(turnCard));
+  }
+
+  // Recorta por el principio: en un subtítulo interesa lo último.
+  function clipTail(text, limit) {
+    if (text.length <= limit) return text;
+    const tail = text.slice(-limit);
+    return `… ${tail.slice(tail.indexOf(" ") + 1)}`;
+  }
+
+  // Une los fragmentos seguidos de la misma persona (igual que caption_groups en Python).
+  function captionGroups(turns) {
+    const groups = [];
+    for (const turn of turns) {
+      if (turn.status === "cancelled" && !turn.translated_text) continue;
+      const last = groups.length ? groups[groups.length - 1].at(-1) : null;
+      if (last && last.side === turn.side && (turn.ts || 0) - (last.ts || 0) <= 10) groups.at(-1).push(turn);
+      else groups.push([turn]);
+    }
+    return groups;
+  }
+
+  const captionText = (group, key, limit) =>
+    clipTail(group.map((turn) => (turn[key] || "").trim()).filter(Boolean).join(" "), limit);
+
+  function renderSubtitles() {
+    const turns = state ? state.bridge.turns : [];
+    const enabled = Boolean(state && state.bridge.running && config.subtitles);
+    const groups = captionGroups(turns);
+    const group = groups.at(-1);
+    let side = "";
+    let meta = t("Subtítulos en vivo");
+    let translation = enabled ? t("Aún no hay voz traducida.") : t("Subtítulos desactivados en Ajustes.");
+    let source = enabled ? t("Cuando alguno de los dos hable, verás aquí la traducción.")
+      : t("Activa «Generar subtítulos» para ver el texto de la conversación.");
+    let previous = "";
+    if (group) {
+      const last = group.at(-1);
+      side = last.side;
+      meta = `${SIDE_NAMES[last.side]} · ${langName(last.source_lang)} → ${langName(last.target_lang)}`;
+      translation = last.error ? t("Error: {0}", last.error)
+        : captionText(group, "translated_text", 260) || TURN_STATUS[last.status] || t("Esperando voz…");
+      source = captionText(group, "source_text", 130);
+      if (groups.length > 1) previous = captionText(groups.at(-2), "translated_text", 110);
+      if (!enabled) translation = t("Subtítulos desactivados en Ajustes.");
+    }
+    setText("bigMeta", meta);
+    setText("bigTranslation", translation);
+    setText("bigSource", source);
+    if (floatWindow && !floatWindow.closed) {
+      const sides = state ? state.bridge.sides : {};
+      const busy = ["capturing", "processing", "speaking"].map((name) =>
+        Object.values(sides).find((info) => info.state === name) && STATE_LABELS[name]).filter(Boolean);
+      for (const [id, text] of [["floatMeta", meta], ["floatState", busy[0] || ""], ["floatPrevious", previous],
+        ["floatTranslation", translation], ["floatSource", source]]) {
+        const node = floatWindow.document.getElementById(id);
+        if (node && node.textContent !== text) node.textContent = text;
+      }
+      const surface = floatWindow.document.getElementById("floatSurface");
+      if (surface) surface.dataset.side = side;
+    }
+  }
+
+  function render() {
+    if (!online) return renderOffline();
+    const { bridge, virtual, devices, daemon, local } = state;
+    const running = Boolean(bridge.running);
+    setText("heroTitle", running ? t("Llamada en curso") : t("Puente detenido"));
+    setText("heroDesc", running
+      ? t("El puente está traduciendo en ambos sentidos. Usa los dispositivos virtuales en tu app de llamadas; puedes minimizar esta ventana.")
+      : t("Inicia el puente para traducir tu voz y la de la persona remota."));
+    setError($("heroError"), bridge.error || "");
+    renderBridgeButton(running);
+
+    for (const side of ["a", "b"]) {
+      const panel = $(`side-${side}`);
+      const part = (key) => panel.querySelector(`[data-k="${key}"]`);
+      const info = bridge.sides[side] || {};
+      const sideState = running ? info.state || "idle" : "idle";
+      setPill(part("state"), STATE_LABELS[sideState], STATE_KINDS[sideState] || "idle");
+      const [from, to] = side === "a" ? [config.language_a, config.language_b] : [config.language_b, config.language_a];
+      part("lang").textContent = `${langLabel(from)} → ${langLabel(to)}`;
+      part("level").style.width = `${running ? Math.min(1, bridge.levels[side] || 0) * 100 : 0}%`;
+      part("latency").textContent = formatLatency(info.latency_ms);
+      setError(part("error"), info.error || "");
+    }
+    setText("physicalSummary", t("Dispositivos físicos: micrófono {0} · salida {1}.", deviceDescription(devices.microphones, config.physical_mic), deviceDescription(devices.outputs, config.physical_output)));
+    $("clearTurns").disabled = !bridge.turns.length;
+    renderTurns(bridge.turns);
+    renderSubtitles();
+    if (!running && !pending) closeFloat();
+
+    setText("appMic", virtual.call_app_mic || "Seamless Driver Mic");
+    setText("appSpeaker", virtual.call_app_speaker || "Seamless Driver Call");
+    if (virtual.call_app_mic) {  // Windows y macOS
+      setText("virtualTitle", t("Dispositivos virtuales"));
+      setText("virtualNote", t("Son cables de audio instalados en el sistema; la app no puede crearlos."));
+      $("virtualNames").hidden = true;
+    }
+    setText("sysService", t("Servicio local activo · versión {0} · PID {1} · puerto {2} · en marcha desde hace {3}.", daemon.version, daemon.pid, daemon.port, formatDuration(Date.now() / 1000 - daemon.started_at)));
+    setError($("sysServiceError"), "");
+    setText("virtualCall", t("Seamless Driver Call: {0}", virtual.call_sink ? "disponible" : "no disponible"));
+    setText("virtualMic", t("Seamless Driver Mic: {0}", virtual.mic_sink && virtual.mic_source ? "disponible" : "no disponible"));
+    setError($("virtualError"), virtual.error || "");
+    $("sysLocal").classList.toggle("error-text", !local.available);
+    setText("sysLocal", local.available
+      ? t("Disponible sin conexión: Whisper base + Opus-MT es↔en + Piper (español ↔ inglés).")
+      : t("No disponible ({0}). Repite la instalación para repararlo.", local.message || "no instalado"));
+    const list = (items, empty) => items.map((item) => `• ${item.description} (${item.name})`).join("\n") || empty;
+    setText("sysMics", list(devices.microphones, t("No se detectaron micrófonos físicos.")));
+    setText("sysOutputs", list(devices.outputs, t("No se detectaron salidas de audio.")));
+    $("checkHealth").disabled = $("refreshSystem").disabled = false;
+    fillDevices("physical_mic", devices.microphones);
+    fillDevices("physical_output", devices.outputs);
+    renderStatusPill();
+  }
+
+  function renderOffline() {
+    renderStatusPill();
+    setText("heroTitle", t("Servicio no disponible"));
+    setText("heroDesc", t("Iniciando o reconectando con el servicio local de Seamless Driver…"));
+    setText("heroApi", t("Servidores de voz: sin comprobar"));
+    renderBridgeButton(false);
+    for (const side of ["a", "b"]) {
+      setPill($(`side-${side}`).querySelector('[data-k="state"]'), t("Sin conexión"), "error");
+    }
+    setText("sysService", t("No se puede conectar con el servicio local. Se reintentará automáticamente."));
+    $("checkHealth").disabled = $("refreshSystem").disabled = true;
+    closeFloat();
+  }
+
+  async function poll() {
+    try {
+      const next = await api("/api/state");
+      if (!pending) state = next;
+      online = true;
+      if (!settingsReady && state) {
+        config = { ...FALLBACK_CONFIG, ...state.config };
+        applyConfigToUI();
+        settingsReady = true;
+      }
+    } catch (_) {
+      online = false;
+    }
+    render();
+    setTimeout(poll, 500);
+  }
+
+  // -- ajustes -----------------------------------------------------------------
+
+  function scheduleSave(delay = 450) {
+    clearTimeout(saveTimer);
+    setText("saveStatus", t("Guardando…"));
+    $("saveStatus").classList.remove("error-text");
+    saveTimer = setTimeout(save, delay);
+  }
+
+  async function save() {
+    if (saving) { saveAgain = true; return; }
+    saving = true;
+    const patch = {};
+    const endpoints = {};
+    for (const [key, field] of Object.entries(settings)) {
+      if (!field.valid()) continue;
+      const [group, op, name] = key.split(".");
+      if (group === "endpoints") (endpoints[op] = endpoints[op] || {})[name] = field.get();
+      else patch[key] = field.get();
+    }
+    patch.endpoints = endpoints;
+    try {
+      const data = await api("/api/config", { method: "PUT", body: JSON.stringify(patch),
+        headers: { "Content-Type": "application/json" } });
+      config = { ...FALLBACK_CONFIG, ...data.config };
+      if (window.I18n.resolve(config.ui_language) !== window.I18n.lang) return location.reload();
+      applyToolInputs();
+      const invalid = Object.values(settings).some((field) => !field.valid());
+      setText("saveStatus", invalid ? t("Hay una URL no válida sin guardar") : t("Guardado"));
+      $("saveStatus").classList.toggle("error-text", invalid);
+      renderEndpointSummaries();
+      checkHealth();
+    } catch (err) {
+      setText("saveStatus", t("Error al guardar"));
+      $("saveStatus").classList.add("error-text");
+      showToast(t("No se pudieron guardar los ajustes: {0}", err.message));
+    }
+    saving = false;
+    if (saveAgain) { saveAgain = false; scheduleSave(60); }
+  }
+
+  function sym(id) {
+    const node = svgIcon(id);
+    node.setAttribute("class", "sym");
+    return node;
+  }
+
+  function button(label, onClick, className = "btn") {
+    const node = makeEl("button", className, label);
+    node.type = "button";
+    node.addEventListener("click", () => onClick(node));
+    return node;
+  }
+
+  function group(title, description, ...rows) {
+    const box = makeEl("section", "pref-group");
+    box.appendChild(makeEl("h3", "", title));
+    box.appendChild(makeEl("p", "muted", description));
+    const list = makeEl("div", "boxed-list");
+    list.append(...rows);
+    box.appendChild(list);
+    $("settingsForm").appendChild(box);
+    return list;
+  }
+
+  function rowText(title, subtitle) {
+    const text = makeEl("span", "row-text");
+    text.appendChild(makeEl("span", "", title));
+    if (subtitle) text.appendChild(makeEl("small", "", subtitle));
+    return text;
+  }
+
+  function entryRow(key, title, { type = "text", check = () => true } = {}) {
+    const row = makeEl("label", "row-item entry-row");
+    const box = makeEl("span", "row-text");
+    box.appendChild(makeEl("small", "", title));
+    const input = makeEl("input");
+    input.type = type;
+    input.spellcheck = false;
+    input.autocomplete = type === "password" ? "new-password" : "off";
+    input.id = `cfg-${key}`;
+    box.appendChild(input);
+    row.appendChild(box);
+    if (type === "password") {
+      const reveal = button("", (node) => {
+        input.type = input.type === "password" ? "text" : "password";
+        node.replaceChildren(sym(input.type === "password" ? "a-view-reveal" : "a-view-conceal"));
+      }, "icon-flat");
+      reveal.title = t("Mostrar u ocultar");
+      reveal.appendChild(sym("a-view-reveal"));
+      row.append(sym("a-document-edit"), reveal);
+    }
+    const valid = () => check(input.value.trim());
+    input.addEventListener("input", () => {
+      row.classList.toggle("invalid", !valid());
+      renderEndpointSummaries();
+      scheduleSave();
+    });
+    settings[key] = { get: () => input.value.trim(), set: (value) => { input.value = value ?? ""; }, valid };
+    return row;
+  }
+
+  function spinRow(key, title, subtitle, low, high, step, digits = 0) {
+    const row = makeEl("div", "row-item");
+    row.appendChild(rowText(title, subtitle));
+    const input = makeEl("input", "spin-value");
+    input.inputMode = "decimal";
+    input.id = `cfg-${key}`;
+    input.setAttribute("aria-label", title);
+    let value = low;
+    const show = () => { input.value = value.toFixed(digits).replace(".", window.I18n.decimal); };
+    const change = (next) => {
+      if (Number.isFinite(next)) value = Number(Math.min(high, Math.max(low, next)).toFixed(digits));
+      show();
+      scheduleSave();
+    };
+    input.addEventListener("change", () => change(Number(input.value.replace(",", "."))));
+    row.appendChild(input);
+    for (const [icon, delta, label] of [["a-list-remove", -step, t("Menos")], ["a-list-add", step, t("Más")]]) {
+      const node = button("", () => change(value + delta), "round");
+      node.setAttribute("aria-label", `${label}: ${title}`);
+      node.appendChild(sym(icon));
+      row.appendChild(node);
+    }
+    settings[key] = { get: () => value, set: (next) => { value = Number(next); show(); }, valid: () => true };
+    return row;
+  }
+
+  function comboRow(key, title, subtitle, options) {
+    const row = makeEl("label", "row-item");
+    row.appendChild(rowText(title, subtitle));
+    const box = makeEl("auto-combo", "combo");
+    const select = makeEl("select");
+    select.setAttribute("aria-label", title);
+    select.id = `cfg-${key}`;
+    const fill = (items, current) => {
+      select.replaceChildren(...items.map(([value, text]) => new Option(text, value)));
+      select.value = current;
+      if (select.selectedIndex < 0) select.selectedIndex = 0;
+    };
+    fill(options, options.length ? options[0][0] : "");
+    select.addEventListener("change", () => { renderEndpointSummaries(); scheduleSave(); });
+    box.appendChild(select);
+    row.appendChild(box);
+    settings[key] = {
+      get: () => select.value,
+      set: (value) => {
+        if (value && !Array.from(select.options).some((o) => o.value === value)) {
+          select.add(new Option(t("{0} (no disponible)", value), value));
+        }
+        select.value = value || "";
+      },
+      valid: () => true,
+      fill,
+    };
+    return row;
+  }
+
+  function fillDevices(key, devices) {
+    const field = settings[key];
+    if (!field) return;
+    const signature = JSON.stringify(devices);
+    if (field.signature === signature) return;
+    field.signature = signature;
+    const current = config[key] || "";
+    const items = [["", DEFAULT_DEVICE], ...devices.map((d) => [d.name, d.description])];
+    if (current && !devices.some((d) => d.name === current)) items.push([current, t("{0} (no disponible)", current)]);
+    field.fill(items, current);
+  }
+
+  function switchRow(key, title, subtitle) {
+    const row = makeEl("label", "row-item");
+    row.appendChild(rowText(title, subtitle));
+    const input = makeEl("input", "switch");
+    input.type = "checkbox";
+    input.id = `cfg-${key}`;
+    input.addEventListener("change", () => scheduleSave());
+    row.appendChild(input);
+    settings[key] = { get: () => input.checked, set: (value) => { input.checked = Boolean(value); }, valid: () => true };
+    return row;
+  }
+
+  function voiceRow() {
+    const row = makeEl("div", "row-item");
+    row.appendChild(rowText(t("Grabación de referencia"), t("WAV PCM 16 bits mono, entre 3 y 60 segundos.")));
+    const label = makeEl("span", "muted", t("Sin archivo"));
+    const file = makeEl("input");
+    file.type = "file";
+    file.accept = ".wav,audio/wav";
+    file.hidden = true;
+    let path = "";
+    const set = (value) => { path = value || ""; label.textContent = path ? path.split(/[\\/]/).pop() : t("Sin archivo"); };
+    file.addEventListener("change", async () => {
+      if (!file.files.length) return;
+      try {
+        set((await api("/api/voice-reference", { method: "POST", body: file.files[0] })).path);
+        scheduleSave();
+      } catch (err) {
+        showToast(err.message);
+      }
+      file.value = "";
+    });
+    row.append(label, button(t("Elegir WAV…"), () => file.click()), file);
+    settings.voice_reference = { get: () => path, set, valid: () => true };
+    return row;
+  }
+
+  const validUrl = (value) => !value || /^https?:\/\/[^\s/]+\S*$/.test(value) || /^\/(?!\/)\S*$/.test(value);
+
+  function expanderRow(op, spec) {
+    const box = makeEl("div", "expander");
+    const head = button("", () => {
+      const open = body.hidden;
+      body.hidden = !open;
+      head.setAttribute("aria-expanded", String(open));
+      const next = sym(open ? "a-pan-up" : "a-pan-down");
+      chevron.replaceWith(next);
+      chevron = next;
+    }, "row-item expander-head");
+    head.setAttribute("aria-expanded", "false");
+    head.appendChild(rowText(t(spec.name), " "));
+    let chevron = sym("a-pan-down");
+    head.appendChild(chevron);
+    const body = makeEl("div", "expander-body");
+    body.hidden = true;
+    const key = (name) => `endpoints.${op}.${name}`;
+    body.append(
+      entryRow(key("url"), t("URL o ruta"), { check: validUrl }),
+      comboRow(key("format"), t("Formato de la petición"), "", Object.entries(spec.formats).map(([value, label]) => [value, t(label)])),
+      entryRow(key("model"), t("Modelo (vacío = el habitual del formato)")),
+      entryRow(key("api_key"), t("Clave de API de este endpoint (opcional)"), { type: "password" }),
+    );
+    if (op === "tts") body.appendChild(entryRow(key("voice"), t("Voz (solo formatos Gufo y OpenAI)")));
+    box.append(head, body);
+    return box;
+  }
+
+  function renderEndpointSummaries() {
+    if (!endpointSpec || !settings.base_url) return;
+    const base = (settings.base_url.get() || config.base_url).replace(/\/$/, "");
+    for (const [op, spec] of Object.entries(endpointSpec.functions)) {
+      const format = settings[`endpoints.${op}.format`].get();
+      const path = spec.paths[format];
+      let url = settings[`endpoints.${op}.url`].get();
+      if (!url) url = base + path;
+      else if (url.startsWith("/")) url = base + url;
+      else {
+        try {
+          const parsed = new URL(url);
+          const own = parsed.pathname.replace(/\/$/, "");
+          if (!own) url = parsed.origin + path;
+          else if (own.endsWith("/v1")) url = parsed.origin + own + path.slice(3);
+        } catch (_) { /* a medio escribir */ }
+      }
+      document.querySelector(`[data-op="${op}"] small`).textContent = `${url} · ${t(spec.formats[format])}`;
+    }
+  }
+
+  function applyEndpoints(endpoints) {
+    for (const [op, entry] of Object.entries(endpoints || {})) {
+      for (const [name, value] of Object.entries(entry)) {
+        const field = settings[`endpoints.${op}.${name}`];
+        if (field) field.set(value);
+      }
+    }
+    renderEndpointSummaries();
+  }
+
+  function buildSettings() {
+    group(t("Servidor principal"), t("Se usa en todas las funciones que no tengan un endpoint propio más abajo."),
+      entryRow("base_url", t("URL base"), { check: (value) => /^https?:\/\/[^\s/]+\S*$/.test(value) }),
+      entryRow("api_key", t("Clave de API (opcional)"), { type: "password" }),
+      spinRow("timeout_s", t("Tiempo de espera"), t("Segundos máximos por petición a la API."), 5, 600, 5));
+
+    const preset = makeEl("div", "row-item");
+    preset.appendChild(rowText(t("Rellenar automáticamente"), t("Detecta lo que sirve Gufo (también con strix-serve) o vuelve al servidor principal.")));
+    preset.appendChild(button(t("Restablecer"), () => { applyEndpoints(endpointSpec.presets.seamless); scheduleSave(); }));
+    preset.appendChild(button(t("Detectar Gufo"), async (node) => {
+      node.disabled = true;
+      try {
+        const data = await api("/api/endpoints/gufo");
+        if (data.detected.length) { applyEndpoints(data.endpoints); scheduleSave(); }
+        showToast(data.message);
+      } catch (err) {
+        showToast(t("No se pudo buscar Gufo: {0}", err.message));
+      }
+      node.disabled = false;
+    }));
+    const expanders = Object.entries(endpointSpec ? endpointSpec.functions : {}).map(([op, spec]) => {
+      const box = expanderRow(op, spec);
+      box.dataset.op = op;
+      return box;
+    });
+    group(t("Endpoints por función"), t("Elige el servidor y el formato de cada función. La URL puede ser completa, solo el servidor, o una ruta como /v1/translate; vacía usa el servidor principal."),
+      preset, ...expanders);
+
+    const languages = Object.keys(englishNames)
+      .sort((a, b) => langName(a).localeCompare(langName(b), window.I18n.lang))
+      .map((code) => [code, langLabel(code)]);
+    group(t("Idiomas y voces"), t("El lado A eres tú y el lado B es la persona remota. Las voces van de 0 a 199."),
+      comboRow("language_a", t("Idioma del lado A (tú)"), "", languages),
+      comboRow("language_b", t("Idioma del lado B (persona remota)"), "", languages),
+      spinRow("speaker_a", t("Voz del lado A"), t("Voz de SeamlessM4T; Piper usa una voz fija por idioma."), 0, 199, 1),
+      spinRow("speaker_b", t("Voz del lado B"), t("Voz de SeamlessM4T; Piper usa una voz fija por idioma."), 0, 199, 1),
+      comboRow("pipeline", t("Ruta de traducción"), "", [["local", t("Rápido local · Whisper + Opus-MT + Piper")],
+        ["s2st", t("SeamlessM4T S2ST directo")], ["cascade", t("SeamlessM4T en cascada")]]));
+
+    group(t("Puente de audio y detección de voz"), t("Los cambios de dispositivos y VAD se aplican al reiniciar el puente."),
+      switchRow("streaming", t("Traducción por fragmentos"), t("Procesar mientras continúa la conversación. Compatible con local y SeamlessM4T.")),
+      spinRow("stream_chunk_ms", t("Duración máxima del fragmento"), t("Milisegundos. Fragmentos cortos responden antes, pero pierden contexto."), 1500, 10000, 500),
+      spinRow("stream_silence_ms", t("Pausa entre fragmentos"), t("Milisegundos de silencio para enviar antes del máximo."), 200, 1000, 50),
+      switchRow("voice_clone", t("Usar mi voz al traducir hacia la llamada"), t("XTTS v2 con una grabación de referencia. Se aplica solo a lo que escucha la persona remota; si falla, se usa la voz normal.")),
+      voiceRow(),
+      comboRow("overlap", t("Si habláis a la vez"), t("Qué hacer con la traducción del interlocutor."), [["wait", t("Esperar a que termines")],
+        ["mix", t("Sonar a la vez")], ["interrupt", t("Interrumpirla (se pierde)")]]),
+      comboRow("physical_mic", t("Micrófono físico"), "", [["", DEFAULT_DEVICE]]),
+      comboRow("physical_output", t("Auriculares o altavoz de salida"), "", [["", DEFAULT_DEVICE]]),
+      spinRow("vad_threshold", t("Umbral VAD del micrófono"), t("RMS mínimo para detectar tu voz (0,001–0,5)."), 0.001, 0.5, 0.002, 3),
+      spinRow("remote_vad_threshold", t("Umbral VAD de la llamada"), t("RMS mínimo para detectar la voz remota (0,001–0,5)."), 0.001, 0.5, 0.002, 3),
+      spinRow("silence_ms", t("Silencio para cerrar frase"), t("Milisegundos de silencio antes de enviar el turno."), 200, 5000, 50),
+      spinRow("min_utterance_ms", t("Duración mínima de voz"), t("Milisegundos mínimos para considerar una frase."), 100, 3000, 50),
+      spinRow("max_utterance_ms", t("Duración máxima por turno"), t("Corta frases muy largas y las envía a traducir."), 1000, 30000, 500),
+      switchRow("fallback", t("Respaldo con SeamlessM4T"), t("Si la ruta rápida local falla o el idioma no es español ↔ inglés, usar SeamlessM4T (S2ST y, si falla, cascada).")),
+      switchRow("subtitles", t("Generar subtítulos"), t("Transcribir y traducir el texto tras cada turno.")),
+      switchRow("auto_turn", t("Turnos automáticos"), t("Alternar el turno activo tras cada respuesta.")));
+
+    group(t("Interfaz"), t("Idioma de los menús y textos."),
+      comboRow("ui_language", t("Idioma de la interfaz"), "",
+        [["auto", t("Automático (sistema)")], ["es", "Español"], ["en", "English"]]));
+
+    const status = makeEl("div", "row-item");
+    status.appendChild(rowText(t("Estado")));
+    const saved = makeEl("span", "muted", t("Listo"));
+    saved.id = "saveStatus";
+    status.appendChild(saved);
+    group(t("Guardado"), t("Los ajustes se guardan automáticamente en ~/.config/seamless-driver/config.json."), status);
+  }
+
+  // Campos de las herramientas (conversación, texto y archivos).
+  function applyToolInputs() {
+    const cfg = config;
+    $("langA").value = cfg.language_a;
+    $("langB").value = cfg.language_b;
+    $("autoTurnToggle").checked = Boolean(cfg.auto_turn);
+    $("textLangFrom").value = cfg.language_a;
+    $("textLangTo").value = cfg.language_b;
+    $("textSpeaker").value = cfg.speaker_b;
+    $("voiceSource").value = cfg.language_a;
+    $("voiceTarget").value = cfg.language_b;
+    $("voiceSpeaker").value = cfg.speaker_b;
+    $("ttsLang").value = cfg.language_b;
+    $("ttsSpeaker").value = cfg.speaker_b;
+    setSelectValue("setInputDevice", cfg.input_device || "");
+    setSelectValue("setOutputDevice", cfg.output_device || "");
+    $("statPipeline").textContent = pipelineTag(cfg.pipeline);
+    $("routeEndpoint").textContent = cfg.base_url;
+    updateLanguageLabels();
+    updateModeUI();
+    if (!convo.sessionRunning) {
+      updateSessionUI();
+      updateRouteUI();
+    }
+  }
+
+  // Se llama al leer la configuración y cuando la cambian las herramientas.
+  function applyConfigToUI() {
+    for (const [key, field] of Object.entries(settings)) {
+      if (!key.startsWith("endpoints.") && key in config) field.set(config[key]);
+    }
+    applyEndpoints(config.endpoints);
+    if (state) {
+      for (const key of ["physical_mic", "physical_output"]) if (settings[key]) settings[key].signature = "";
+    }
+    applyToolInputs();
+  }
+
   // ------------------------------------------------------------------- init
 
   function populateLanguages() {
-    const datalist = $("lang-list");
-    LANGUAGES.forEach(([code, name]) => {
-      const option = document.createElement("option");
-      option.value = code;
-      option.label = name;
-      datalist.appendChild(option);
-    });
+    const items = Object.keys(englishNames)
+      .sort((a, b) => langName(a).localeCompare(langName(b), window.I18n.lang));
+    for (const id of ["langA", "langB", "textLangFrom", "textLangTo", "voiceSource", "voiceTarget", "ttsLang"]) {
+      $(id).replaceChildren(...items.map((code) => new Option(langLabel(code), code)));
+    }
   }
 
   async function init() {
-    populateLanguages();
-    bindTabs();
+    bindShell();
     bindDeck();
+    bindDeckOptions();
     bindText();
     bindVoice();
-    bindSettings();
     $("textOutput").classList.add("is-empty");
+    $("bridgeBtn").addEventListener("click", toggleBridge);
+    $("clearTurns").addEventListener("click", async () => {
+      try { await api("/api/turns/clear", { method: "POST" }); showToast(t("Historial borrado")); }
+      catch (err) { showToast(t("No se pudo limpiar el historial: {0}", err.message)); }
+    });
+    $("checkHealth").addEventListener("click", () => { health = null; renderHealth(); checkHealth(); });
+    $("refreshSystem").addEventListener("click", async () => {
+      try { await api("/api/devices/refresh", { method: "POST" }); showToast(t("Dispositivos actualizados")); }
+      catch (err) { showToast(t("No se pudieron actualizar los dispositivos: {0}", err.message)); }
+    });
+    $("floatSwitch").addEventListener("change", () => {
+      if (!$("floatSwitch").checked) closeFloat();
+      else if (state && state.bridge.running) openFloat();
+    });
     try {
-      await loadEndpointSpec();
+      const data = await api("/api/languages");
+      englishNames = data.languages;
+      namesEs = window.I18n.lang === "es" ? data.names_es : {};
+      populateLanguages();
+      endpointSpec = await api("/api/endpoints");
     } catch (err) {
-      showToast(`No se pudieron cargar los endpoints: ${err.message}`, "error");
+      showToast(t("No se pudo cargar la interfaz: {0}", err.message));
     }
+    buildSettings();
+    window.I18n.apply(document.body);
     await loadConfig();
-    await Promise.all([refreshHealth(false), refreshDevices(false)]);
-    setInterval(() => refreshHealth(false), 15000);
+    const start = location.hash.slice(1);
+    if (document.getElementById(`view-${start}`)) setTab(start);
+    poll();
+    checkHealth();
+    setInterval(checkHealth, 12000);
   }
 
   document.addEventListener("DOMContentLoaded", init);

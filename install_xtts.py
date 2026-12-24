@@ -2,6 +2,7 @@
 """Instala XTTS v2 en un entorno privado; no modifica el perfil de voz."""
 import argparse
 import subprocess
+import sys
 from pathlib import Path
 
 REVISION = "6c2b0d75eae4b7047358e3b6bd9325f857d43f77"
@@ -16,7 +17,7 @@ def main():
     args = parser.parse_args()
     root = args.app_dir.expanduser().resolve()
     env = root / "venv-xtts"
-    python = env / "bin/python"
+    python = env / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
     if not python.is_file():
         subprocess.run([args.python, "-m", "venv", str(env)], check=True)
     subprocess.run([

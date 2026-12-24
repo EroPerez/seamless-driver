@@ -1,18 +1,19 @@
 # Seamless Driver
 
-Aplicación de escritorio para **Linux** que convierte tu equipo en un puente de
+Aplicación para **Linux, Windows y macOS** que convierte tu equipo en un puente de
 voz manos libres para llamadas remotas. Crea dispositivos virtuales de audio en
 PipeWire/PulseAudio y traduce en ambos sentidos la conversación entre tú y la
 persona remota con **Whisper base + Opus-MT + Piper**, instalados en el equipo.
 **SeamlessM4T** sigue disponible como ruta seleccionable y respaldo.
 
-- **Interfaz nativa** GTK4 + libadwaita, en español.
+- **Interfaz nativa** GTK4 + libadwaita en Linux y **interfaz web** igual a la nativa
+  en los tres sistemas, en español.
 - **Micrófono virtual** `Seamless Driver Mic`: la app de llamadas recibe aquí tu
   voz traducida.
 - **Altavoz virtual** `Seamless Driver Call`: la app de llamadas envía aquí la
   voz remota; el puente la captura y la traduce a tu oído.
-- **Manos libres en ambos lados** con detección de voz (VAD) e interrupción
-  (*barge-in*) cuando empiezas a hablar mientras suena la voz remota.
+- **Manos libres en ambos lados** con detección de voz (VAD). Si habláis a la
+  vez, la traducción remota espera a que termines y no se pierde.
 - **Subtítulos en vivo** en una ventana flotante compacta.
 - Funciona con Zoom, Google Meet, Discord, navegadores y cualquier app que
   permita elegir micrófono y altavoz del sistema.
@@ -23,7 +24,98 @@ SeamlessM4T indicado en **Ajustes** (por defecto `http://127.0.0.1:8081`).
 La app también comprueba su estado. Durante la instalación se descargan
 dependencias desde PyPI y modelos desde Hugging Face y Tatoeba.
 
-## Requisitos
+## Windows y macOS
+
+> Esta parte está cubierta por pruebas simuladas, pero **todavía no se ha probado
+> en un equipo real** con Windows o macOS.
+
+La app no puede crear dispositivos virtuales en estos sistemas: hay que instalar
+dos cables de audio una vez.
+
+| | Cables | Micrófono en la app de llamadas | Altavoz en la app de llamadas |
+|---|---|---|---|
+| Windows | [VB-CABLE y VB-CABLE A+B](https://vb-audio.com/Cable/) (o Voicemeeter) | `CABLE Output` | `CABLE-B Input` (o `CABLE-A Input`) |
+| macOS | `brew install blackhole-2ch blackhole-16ch` | `BlackHole 2ch` | `BlackHole 16ch` |
+
+### Instalar en Windows
+
+1. Instala Python 3.12 (también valen 3.11 y 3.13). En PowerShell:
+
+   ```powershell
+   winget install Python.Python.3.12
+   ```
+
+2. Descarga el proyecto en una carpeta donde vaya a quedarse, por ejemplo con
+   `git clone https://github.com/EroPerez/seamless-driver.git` o con **Code →
+   Download ZIP** en GitHub (descomprímelo antes de seguir).
+3. Haz doble clic en **`install_windows.bat`**. No necesita administrador. Crea
+   el entorno, descarga las dependencias y los modelos, y pone el icono
+   **Seamless Driver** en el escritorio y en el menú Inicio. Si Windows muestra
+   «Windows protegió su PC», elige **Más información → Ejecutar de todas formas**.
+   Para usar solo servidores de voz, sin modelos locales:
+
+   ```bat
+   install_windows.bat --skip-local
+   ```
+
+4. Instala como administrador [VB-CABLE y VB-CABLE A+B](https://vb-audio.com/Cable/)
+   y reinicia Windows.
+5. Abre **Seamless Driver** con el icono. Arranca el servicio y abre la web en
+   <http://127.0.0.1:8766/>. La ventana de terminal queda minimizada; al cerrarla
+   se detiene el servicio.
+6. En Zoom, Meet o Discord elige **Micrófono** → `CABLE Output` y **Altavoz** →
+   `CABLE-B Input` (o `CABLE-A Input`). En la app pulsa **Iniciar puente**.
+
+Para actualizar, cierra la ventana de terminal, trae la versión nueva y vuelve a
+ejecutar `install_windows.bat`. Para desinstalar, borra los dos accesos directos
+y la carpeta del proyecto; la configuración queda en
+`%USERPROFILE%\.config\seamless-driver`.
+
+### Instalar en macOS
+
+Con Python 3.11–3.13, desde esta carpeta:
+
+```sh
+python3 install_portable.py          # --skip-local para usar solo servidores
+```
+
+Crea `venv/`, `models/`, el lanzador `seamless-driver.command` y el icono
+**Seamless Driver** en `~/Applications` y en el escritorio. Al hacer clic abre una
+ventana de terminal, arranca el servicio y abre la web; permite el acceso al
+micrófono cuando lo pida. Si mueves la carpeta, repite la instalación.
+
+No selecciones un cable virtual como dispositivo predeterminado del sistema. Si
+los cables tienen otros nombres, indícalos en `config.json` con
+`virtual_mic_device` (salida donde el puente reproduce tu voz traducida) y
+`call_capture_device` (entrada por la que llega la llamada).
+
+## Idioma y selectores
+
+La interfaz (GTK y web) está en español e inglés. Por defecto sigue el idioma del
+sistema; se puede fijar en **Ajustes → Interfaz** (`ui_language`: `auto`, `es`,
+`en`). Los textos y los iconos de ambas versiones están en `i18n.py`. Los mensajes
+de error que genera el servicio siguen en español.
+
+Los selectores autocompletan y muestran solo la mejor coincidencia: escribe el
+nombre o el código y pulsa Intro. Las flechas recorren las demás opciones.
+
+## Si habláis a la vez
+
+Está en **Ajustes → Puente de audio y detección de voz → Si habláis a la vez**,
+tanto en la app GTK como en la web. El ajuste `overlap` decide qué ocurre con la
+traducción del interlocutor:
+
+| Valor | Efecto |
+|---|---|
+| `wait` (por defecto) | se pausa mientras hablas y continúa después; no se pierde nada |
+| `mix` | suena aunque estés hablando |
+| `interrupt` | se corta y se descarta todo lo pendiente |
+
+Con `wait`, la pausa dura 20 s como máximo, para que un ruido continuo en tu
+micrófono no deje muda la llamada. Usa auriculares: con altavoces, el micrófono
+oye la traducción y la pausa una y otra vez.
+
+## Requisitos (Linux)
 
 - Linux con PipeWire (probado en Fedora 45 Workstation con GNOME/Wayland) y
   `pactl`, `parec`, `paplay` del paquete `pulseaudio-utils`.
@@ -39,6 +131,18 @@ sudo dnf install pipewire pipewire-pulseaudio pulseaudio-utils \
 ```
 
 ## Instalación
+
+Descargando el repositorio con `curl`, sin `git`:
+
+```sh
+curl -fL https://github.com/EroPerez/seamless-driver/archive/refs/heads/main.tar.gz | tar xz
+cd seamless-driver-main
+./install.sh
+```
+
+Instala antes los paquetes de «Requisitos (Linux)». La carpeta descargada se
+puede borrar después; para desinstalar, vuelve a descargarla y ejecuta
+`./uninstall.sh`. Para actualizar, repite los tres comandos.
 
 Desde este directorio, sin necesidad de root:
 
@@ -121,8 +225,8 @@ Consejos:
 
 - Usa auriculares para evitar que la salida física vuelva a entrar por tu
   micrófono.
-- Si empiezas a hablar mientras se reproduce la traducción de la persona
-  remota, la reproducción se interrumpe.
+- Si hablas mientras suena la traducción de la persona remota, se pausa y
+  continúa cuando terminas (ver «Si habláis a la vez»).
 - El umbral VAD se ajusta en **Ajustes** si tu micrófono es muy sensible o
   capta demasiado ruido de fondo.
 
@@ -147,6 +251,8 @@ comportamiento habitual del gestor de ventanas.
 - **Sistema**: información del servicio local, estado de los dispositivos
   virtuales de PipeWire, comprobación de la API SeamlessM4T y lista de
   micrófonos y salidas físicas detectados.
+- **Menú ☰**: conversación en este equipo, traducir texto y archivos y voz
+  (`gtk_tools.py`).
 - **Ajustes**: servidor principal, endpoint y formato por función, timeout, idiomas y voces,
   ruta de traducción, dispositivos físicos, parámetros VAD y subtítulos. Los
   cambios se guardan automáticamente; los de dispositivos y VAD se aplican al
@@ -222,6 +328,8 @@ defecto se toma de `SEAMLESS_M4T_URL` si existe; si no, es
 | `remote_vad_threshold` | `0.012` | RMS mínimo para detectar la voz remota (0,001–0,5) |
 | `physical_mic` | vacío | nombre interno del micrófono físico (vacío = predeterminado) |
 | `physical_output` | vacío | nombre interno de la salida física (vacío = predeterminada) |
+| `overlap` | `wait` | `wait`, `mix` o `interrupt` al hablar a la vez |
+| `virtual_mic_device` / `call_capture_device` | vacío | cables virtuales en Windows y macOS (vacío = detectar) |
 | `silence_ms` | `700` | silencio para cerrar una frase (200–5000 ms) |
 | `min_utterance_ms` | `350` | duración mínima de voz válida |
 | `max_utterance_ms` | `12000` | duración máxima por turno antes de cortar |
@@ -229,6 +337,9 @@ defecto se toma de `SEAMLESS_M4T_URL` si existe; si no, es
 | `input_device` / `output_device` | vacío | `deviceId` del navegador (app web) |
 
 ### Endpoints por función
+
+Lo que envía la app a cada servidor y lo que debe responder está en
+[docs/SERVIDORES.md](docs/SERVIDORES.md).
 
 En **Ajustes → Endpoints por función** (también en la app web) se elige el
 servidor y el formato de cada función:
@@ -325,6 +436,8 @@ equipo. La app de escritorio usa estos endpoints JSON:
 | `POST /api/health` | prueba URL, clave, timeout y endpoints sin guardarlos |
 | `GET /api/endpoints/gufo` | detecta los servidores Gufo locales, sin guardar nada |
 | `GET /api/version` | versión y estado básico del servicio |
+| `GET /` | interfaz web (`static/index.html`) |
+| `POST /api/voice-reference` | recibe el WAV de referencia y devuelve su ruta |
 | `POST /api/bridge/start` | inicia el puente manos libres |
 | `POST /api/bridge/stop` | detiene el puente |
 | `POST /api/bridge/restart` | reinicia el puente |
@@ -336,27 +449,24 @@ misma variable).
 
 ## Uso sin la app de escritorio
 
-### App web
+### Interfaz web
 
-El proyecto conserva la app web original, útil para pruebas o para conversar
-entre dos lados en el mismo equipo:
-
-```sh
-python3 app.py
-```
-
-Abre <http://127.0.0.1:8765> en el navegador. Opciones útiles:
+`static/index.html` es la única página. Reproduce la app de escritorio (Llamada,
+Subtítulos, Sistema y Ajustes) y la sirve el propio servicio:
 
 ```sh
-python3 app.py --no-browser
-python3 app.py --port 8765 --url http://127.0.0.1:8081
-python3 app.py --config ~/mi-config-seamless.json
+python3 daemon.py --open
 ```
 
-La app web permite conversar en local, con S2ST o cascada, alternar turnos, ver
-subtítulos asíncronos, traducir texto (T2TT por `/v1/translate` o
-`/v1/responses`), transcribir audios (ASR), traducir voz desde archivo (S2ST) y
-sintetizar voz (T2ST).
+Abre <http://127.0.0.1:8766/>. El menú ☰ añade las herramientas: conversar entre
+dos lados con el micrófono, traducir texto (T2TT), transcribir audios (ASR),
+traducir voz desde archivo (S2ST) y sintetizar voz (T2ST). La app GTK tiene las
+mismas en su menú ☰; allí la conversación usa el micrófono y la salida elegidos
+en Ajustes, y no se puede iniciar con el puente de llamadas en marcha.
+
+`python3 app.py` (puerto 8765) sigue sirviendo la misma página solo para esas
+herramientas: no controla el puente de llamadas, así que aparece como «Servicio
+sin conexión».
 
 ### Línea de comandos
 
@@ -414,14 +524,13 @@ los límites de frase tradicionales.
   el cliente, no inferencia de voz streaming nativa del servidor.
 - **Salida:** `pacat` mantiene una conexión PCM por lado, sin escribir archivos
   temporales; reinicia la conexión si cambia la frecuencia de voz o se interrumpe.
-- **Interrupciones:** al empezar a hablar se corta la traducción remota que
-  estaba sonando y se descartan sus resultados pendientes anteriores. Una petición
-  HTTP ya enviada puede terminar en el servidor, pero su respuesta no se reproduce.
+- **Turnos:** cada lado tiene su propio hilo y cola de traducción. Qué pasa al
+  hablar a la vez lo decide `overlap`.
 - **Respaldo:** si Piper ya emitió audio, un error posterior no reenvía toda la
   intervención a SeamlessM4T, evitando repetir lo que ya se escuchó.
-- **Saturación:** las colas están limitadas (4 fragmentos de inferencia y 8 de
-  salida). Si el motor no sigue el ritmo, se omiten fragmentos con aviso en lugar
-  de acumular retraso indefinido.
+- **Saturación:** las colas admiten 32 fragmentos de inferencia por lado y 256
+  de salida. Si el motor no sigue el ritmo se acumula retraso, y solo al llenarse
+  se omiten fragmentos con aviso.
 
 El historial indica el tiempo desde el cierre del fragmento hasta el primer
 audio **encolado**; no mide el instante físicamente audible ni incluye la

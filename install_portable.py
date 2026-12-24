@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Instala Seamless Driver en Windows o macOS dentro de esta misma carpeta.
+
+    python install_portable.py [--skip-local]
+
+En Linux usa ./install.sh.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import plistlib
+import shlex
+import shutil
+import subprocess
+import sys
+import venv
+from pathlib import Path
+
+from local_pipeline import venv_python
+
+ROOT = Path(__file__).resolve().parent
+
+
+# Rutas por variables de entorno: así no hay que escaparlas dentro del script.
+WINDOWS_SHORTCUTS = """
+$shell = New-Object -ComObject WScript.Shell
+foreach ($folder in [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs')) {
+  $link = $shell.CreateShortcut((Join-Path $folder 'Seamless Driver.lnk'))
+  $link.TargetPath = $env:SD_LAUNCHER
+  $link.WorkingDirectory = $env:SD_ROOT
+  $link.IconLocation = $env:SD_ICON
+  $link.WindowStyle = 7
+  $link.Save()
+}
+"""
+
+
+def windows_shortcuts(launcher: Path) -> None:
+    """Accesos directos en el escritorio y el menú Inicio, con la consola minimizada."""
+    env = dict(os.environ, SD_LAUNCHER=str(launcher), SD_ROOT=str(ROOT),
+               SD_ICON=str(ROOT / "assets" / "seamless-driver.ico"))
+    subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", WINDOWS_SHORTCUTS],
+                   env=env, check=True)
+
+
+def mac_shortcuts(launcher: Path, home: Path) -> Path:
+    """Crea la app en ~/Applications y un enlace en el escritorio."""
+    bundle = home / "Applications" / "Seamless Driver.app"
+    contents = bundle / "Contents"
+    (contents / "MacOS").mkdir(parents=True, exist_ok=True)
+    (contents / "Resources").mkdir(exist_ok=True)
+    shutil.copyfile(ROOT / "assets" / "seamless-driver.icns", contents / "Resources" / "icon.icns")
+    (contents / "Info.plist").write_bytes(plistlib.dumps({
+        "CFBundleName": "Seamless Driver",
+        "CFBundleIdentifier": "io.github.seamlessdriver.App",
+        "CFBundlePackageType": "APPL",
+        "CFBundleExecutable": "seamless-driver",
+        "CFBundleIconFile": "icon.icns",
+    }))
+    # Se ejecuta en Terminal: allí macOS pide el micrófono y se detiene el servicio.
+    script = contents / "MacOS" / "seamless-driver"
+    script.write_text(f"#!/bin/sh\nexec open -a Terminal {shlex.quote(str(launcher))}\n",
+                      encoding="utf-8")
+    script.chmod(0o755)
+    link = home / "Desktop" / bundle.name
+    if link.is_symlink():
+        link.unlink()
+    if link.parent.is_dir() and not link.exists():
+        link.symlink_to(bundle)
+    return bundle
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--skip-local", action="store_true",
+                        help="sin motor local; solo servidores de voz")
+    args = parser.parse_args()
+    if sys.platform.startswith("linux"):
+        parser.error("en Linux usa ./install.sh")
+    if not args.skip_local and not (3, 11) <= sys.version_info[:2] <= (3, 13):
+        parser.error("el motor local necesita Python 3.11, 3.12 o 3.13")
+    env = ROOT / "venv"
+    python = venv_python(env)
+    if not python.is_file():
+        venv.create(env, with_pip=True)
+    requirements = ["requirements-desktop-portable.txt"]
+    if not args.skip_local:
+        requirements.append("requirements-local.txt")
+    command = [str(python), "-m", "pip", "install"]
+    for name in requirements:
+        command += ["-r", str(ROOT / name)]
+    subprocess.run(command, check=True)
+    if not args.skip_local:
+        subprocess.run([str(python), str(ROOT / "install_local_models.py"),
+                        "--dest", str(ROOT / "models")], check=True)
+
+    if os.name == "nt":
+        launcher = ROOT / "seamless-driver.cmd"
+        launcher.write_text(f'@"{python}" "{ROOT / "daemon.py"}" --open %*\r\n',
+                            encoding="mbcs", newline="")
+    else:
+        launcher = ROOT / "seamless-driver.command"
+        launcher.write_text(f'#!/bin/sh\nexec "{python}" "{ROOT / "daemon.py"}" --open "$@"\n',
+                            encoding="utf-8")
+        launcher.chmod(0o755)
+    try:
+        if os.name == "nt":
+            windows_shortcuts(launcher)
+        else:
+            mac_shortcuts(launcher, Path.home())
+        print("\nInstalado. Abre «Seamless Driver» con el icono del escritorio.")
+    except (OSError, subprocess.CalledProcessError) as exc:
+        print(f"\nInstalado, pero no se pudo crear el icono ({exc}). Abre: {launcher}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
