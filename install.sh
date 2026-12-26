@@ -4,28 +4,30 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 NO_SYSTEMD=0
-SKIP_LOCAL=0
-WITH_XTTS=0
+SKIP_MODELS=0
+LANGUAGES=spa,eng
+ENGINES=""
 DAEMON_PORT="${SEAMLESS_DRIVER_DAEMON_PORT:-8766}"
 MODELS_SOURCE="${SEAMLESS_DRIVER_MODELS_SOURCE:-}"
 
 uso() {
   cat <<'EOF'
-Uso: ./install.sh [--no-systemd] [--skip-local] [--models-source DIR]
+Uso: ./install.sh [--languages LISTA] [--engines LISTA] [--no-systemd]
+                    [--skip-models] [--models-source DIR]
 
 Instala la app de escritorio Seamless Driver, el servicio local y los
 lanzadores en el directorio del usuario actual. No necesita root.
-También instala en la app el motor rápido local (Whisper base, Opus-MT
-español↔inglés y voces Piper) con su entorno Python privado y modelos.
+También crea un entorno Python privado y descarga los modelos de voz y
+traducción. Solo se usa Internet aquí: la app funciona sin conexión.
 
 Opciones:
+  --languages LISTA     Idiomas que se instalan, separados por comas
+                        (por defecto spa,eng). Ejemplo: spa,eng,fra,deu
+  --engines LISTA       Motores que se instalan (por defecto todos):
+                        parakeet,whisper-turbo,whisper-base,opus,argos,piper,neutts
   --no-systemd          No instala ni arranca el servicio de usuario de systemd
                         (útil en contenedores o pruebas aisladas).
-  --skip-local          No instala el motor rápido local ni sus modelos
-                        (la app usará SeamlessM4T).
-  --with-xtts           Instala también XTTS v2 (voz personalizada) en un
-                        entorno independiente. La grabación de referencia se
-                        elige después en Ajustes.
+  --skip-models         Actualiza solo la app: no toca el entorno ni los modelos.
   --models-source DIR   Copia los modelos desde un directorio local ya
                         verificado en vez de descargarlos de Internet.
                         También se puede usar SEAMLESS_DRIVER_MODELS_SOURCE=DIR.
@@ -36,8 +38,17 @@ EOF
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --no-systemd) NO_SYSTEMD=1 ;;
-    --skip-local) SKIP_LOCAL=1 ;;
-    --with-xtts) WITH_XTTS=1 ;;
+    --skip-models) SKIP_MODELS=1 ;;
+    --languages=*) LANGUAGES="${1#*=}" ;;
+    --engines=*) ENGINES="${1#*=}" ;;
+    --languages|--engines)
+      if [[ $# -lt 2 ]]; then
+        echo "Falta la lista después de $1." >&2
+        exit 2
+      fi
+      if [[ "$1" == --languages ]]; then LANGUAGES="$2"; else ENGINES="$2"; fi
+      shift
+      ;;
     --models-source=*) MODELS_SOURCE="${1#*=}" ;;
     --models-source)
       if [[ $# -lt 2 ]]; then
@@ -121,8 +132,8 @@ find_local_python() {
 }
 
 install_local_runtime() {
-  if [[ "$SKIP_LOCAL" -eq 1 ]]; then
-    echo "Motor rápido local omitido (--skip-local); se usará SeamlessM4T."
+  if [[ "$SKIP_MODELS" -eq 1 ]]; then
+    echo "Entorno y modelos sin cambios (--skip-models)."
     return 0
   fi
   local local_python=""
@@ -130,36 +141,35 @@ install_local_runtime() {
   if [[ -z "$local_python" ]]; then
     echo "Aviso: no se encontró Python 3.11, 3.12 o 3.13 con módulo venv." >&2
     echo "Instala python3.12 (y python3.12-venv si aplica) y vuelve a ejecutar ./install.sh." >&2
-    echo "Instalación incompleta: falta el motor local solicitado." >&2
+    echo "Instalación incompleta: sin él la app no puede traducir." >&2
     return 1
   fi
 
   local venv="$APP_DIR/venv"
-  echo "Preparando el motor rápido local con $local_python…"
+  echo "Preparando los motores locales con $local_python…"
   if [[ ! -x "$venv/bin/python" ]]; then
     if ! "$local_python" -m venv "$venv"; then
-      echo "Aviso: no se pudo crear el entorno privado $venv; se usará SeamlessM4T." >&2
+      echo "Aviso: no se pudo crear el entorno privado $venv." >&2
       return 1
     fi
   fi
   if ! "$venv/bin/python" -m pip install --disable-pip-version-check --no-input --quiet \
     -r "$APP_DIR/requirements/local.txt"; then
-    echo "Aviso: falló la instalación de dependencias del motor rápido local" >&2
-    echo "(faster-whisper, ctranslate2, sentencepiece, piper-tts, numpy, onnxruntime)." >&2
-    echo "La app usará SeamlessM4T; revisa la conexión y repite ./install.sh." >&2
+    echo "Aviso: falló la instalación de las dependencias de los motores." >&2
+    echo "Revisa la conexión y repite ./install.sh." >&2
     return 1
   fi
 
-  local models_args=(--dest "$APP_DIR/models")
+  local models_args=(--dest "$APP_DIR/models" --languages "$LANGUAGES")
+  [[ -z "$ENGINES" ]] || models_args+=(--engines "$ENGINES")
   if [[ -n "$MODELS_SOURCE" ]]; then
     models_args+=(--source "$MODELS_SOURCE")
   fi
-  if ! "$venv/bin/python" "$APP_DIR/src/seamless_driver/installers/local_models.py" "${models_args[@]}"; then
-    echo "Aviso: no se pudieron instalar los modelos rápidos locales." >&2
-    echo "La app usará SeamlessM4T como respaldo; repite ./install.sh para reintentar." >&2
+  if ! "$venv/bin/python" "$APP_DIR/src/seamless_driver/installers/models.py" "${models_args[@]}"; then
+    echo "Aviso: no se pudieron instalar los modelos; repite ./install.sh para continuar." >&2
     return 1
   fi
-  echo "Motor rápido local listo (español ↔ inglés, sin conexión)."
+  echo "Motores locales listos: la app ya funciona sin conexión."
 }
 
 # Cerrar la ventana solo la oculta: si no se cierra la interfaz, seguiría abierta
@@ -200,22 +210,19 @@ for file in seamless_driver virtual_audio audio_bridge daemon desktop app local_
   rm -f "$APP_DIR/$file.py"
 done
 rm -rf "$APP_DIR/static" "$APP_DIR/src" "$APP_DIR/__pycache__"
-rm -f "$APP_DIR/requirements-local.txt" "$APP_DIR/requirements-xtts.txt"
+rm -f "$APP_DIR/requirements-local.txt" "$APP_DIR/requirements-xtts.txt" "$APP_DIR/requirements/xtts.txt" "$APP_DIR/docs/SERVIDORES.md"
 install -d "$APP_DIR/requirements" "$APP_DIR/assets" "$BIN_DIR" "$ICON_DIR" "$APPLICATIONS_DIR"
 while IFS= read -r -d '' file; do
   install -D -m 0644 "$SCRIPT_DIR/$file" "$APP_DIR/$file"
 done < <(cd "$SCRIPT_DIR" && find src -type f ! -path '*/__pycache__/*' -print0)
-install -m 0644 "$SCRIPT_DIR/requirements/local.txt" "$SCRIPT_DIR/requirements/xtts.txt" "$APP_DIR/requirements/"
+install -m 0644 "$SCRIPT_DIR/requirements/local.txt" "$APP_DIR/requirements/"
 install -m 0644 "$SCRIPT_DIR/assets/io.github.seamlessdriver.App.svg" "$SCRIPT_DIR/assets/seamless-driver.ico" "$APP_DIR/assets/"
 install -m 0644 "$SCRIPT_DIR/README.md" "$APP_DIR/README.md"
-install -D -m 0644 "$SCRIPT_DIR/docs/SERVIDORES.md" "$APP_DIR/docs/SERVIDORES.md"
 install -m 0644 "$SCRIPT_DIR/assets/io.github.seamlessdriver.App.svg" "$ICON_FILE"
 
 install_local_runtime
-if [[ "$WITH_XTTS" -eq 1 ]]; then
-  echo "Instalando XTTS v2 (voz personalizada)…"
-  "$PYTHON" "$APP_DIR/src/seamless_driver/installers/xtts.py" --app-dir "$APP_DIR" ||
-    { echo "Error: no se pudo instalar XTTS v2." >&2; exit 1; }
+if [[ -d "$APP_DIR/venv-xtts" ]]; then
+  echo "XTTS ya no se usa; puedes recuperar su espacio borrando $APP_DIR/venv-xtts."
 fi
 
 cat > "$LAUNCHER" <<EOF
@@ -259,7 +266,7 @@ Seamless Driver instalado.
   Menú de aplicaciones: Seamless Driver
   Servicio local:     http://127.0.0.1:${DAEMON_PORT}
   Datos:              $APP_DIR
-  Motor rápido local: $APP_DIR/venv y $APP_DIR/models (si se instaló)
+  Motores y modelos:  $APP_DIR/venv y $APP_DIR/models
   Configuración:      $CONFIG_HOME/seamless-driver/config.json
 
 Abre «Seamless Driver» desde el menú de aplicaciones o ejecuta:

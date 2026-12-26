@@ -1,7 +1,5 @@
-"""Streaming por fragmentos: continuidad, entrega progresiva y respaldo."""
-import base64
+"""Streaming por fragmentos: continuidad y entrega progresiva."""
 import io
-import json
 import subprocess
 import sys
 import tempfile
@@ -12,8 +10,9 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from seamless_driver.audio.bridge import VadSegmenter, StreamingPlaybackWorker, pcm16_to_wav, AudioBridge
-from seamless_driver.core.client import SeamlessDriver, SeamlessError, TurnResult, validate_config
-from seamless_driver.engines.local import LocalPipeline, LocalPipelineError
+from seamless_driver.core.config import validate_config
+from seamless_driver.engines import local
+from seamless_driver.engines.local import LocalPipeline, LocalTurn
 
 
 class StreamingTests(unittest.TestCase):
@@ -46,29 +45,20 @@ for line in sys.stdin.buffer:
         proc = subprocess.Popen([sys.executable, "-c", script],
                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         pipeline._proc = proc
+        models = {"parakeet", "opus/en-es", "piper/es_ES-sharvard-medium"}
+        patch = mock.patch.object(local, "present", return_value=models)
+        patch.start()
+        self.addCleanup(patch.stop)
         try:
             for _ in range(2):
                 chunks = []
-                result = pipeline.converse(b"wav", source_lang="eng", target_lang="spa", on_audio=chunks.append)
+                result = pipeline.converse(b"wav", source_lang="eng", target_lang="spa", cfg=validate_config({}),
+                                               on_audio=chunks.append)
                 self.assertEqual(chunks, [b"wav"])
                 self.assertEqual(result.audio, b"")
                 self.assertEqual(result.translated_text, "Hola")
         finally:
             pipeline.close()
-
-    def test_no_remote_retry_after_partial_audio(self):
-        driver = SeamlessDriver("http://127.0.0.1:1")
-        def partial(*args, **kwargs):
-            kwargs["on_audio"](b"already played")
-            raise LocalPipelineError("síntesis interrumpida")
-        with mock.patch("seamless_driver.engines.local.get_default_pipeline") as local, \
-                mock.patch.object(driver, "_s2st") as remote:
-            local.return_value.converse.side_effect = partial
-            chunks = []
-            with self.assertRaises(SeamlessError):
-                driver.converse(b"wav", source_lang="eng", target_lang="spa", on_audio=chunks.append)
-            remote.assert_not_called()
-            self.assertEqual(chunks, [b"already played"])
 
     def test_pcm_playback_reuses_process_and_never_writes_wav_file(self):
         proc = mock.Mock()
@@ -91,23 +81,27 @@ for line in sys.stdin.buffer:
             worker.interrupt()
             proc.terminate.assert_called_once()
 
-    def test_remote_and_cascade_fragment_results_are_played_once(self):
-        for mode in ("s2st", "cascade"):
-            cfg = validate_config({"pipeline": mode, "subtitles": False})
-            stopped = threading.Event()
-            driver = mock.Mock()
-            driver.converse.return_value = TurnResult(pcm16_to_wav(b"\0\0"*160), pipeline=mode)
-            bridge = AudioBridge(mock.Mock(), driver_factory=lambda _: driver)
-            bridge._stop_event = stopped
-            output = mock.Mock()
-            bridge._playbacks = {"a": output}
-            event = bridge._create_event("a", cfg)
-            bridge._job_queue.put(("a", b"wav", event, cfg))
-            bridge._job_queue.put(None)
-            bridge._worker_loop(stopped)
-            output.enqueue.assert_called_once()
-            self.assertEqual(driver.converse.call_args.kwargs["pipeline"], mode)
-            self.assertIn("first_audio_queued_ms", bridge.snapshot()["turns"][0])
+    def test_each_turn_is_played_once_and_only_your_side_uses_your_voice(self):
+        for side in ("a", "b"):
+            for streaming in (True, False):
+                cfg = validate_config({"streaming": streaming})
+                stopped = threading.Event()
+                engine = mock.Mock()
+                engine.converse.return_value = LocalTurn(pcm16_to_wav(b"\0\0" * 160))
+                bridge = AudioBridge(mock.Mock(), pipeline=lambda: engine)
+                bridge._stop_event = stopped
+                output = mock.Mock()
+                bridge._playbacks = {side: output}
+                event = bridge._create_event(side, cfg)
+                bridge._job_queue.put((side, b"wav", event, cfg))
+                bridge._job_queue.put(None)
+                bridge._worker_loop(stopped)
+                output.enqueue.assert_called_once()
+                call = engine.converse.call_args.kwargs
+                self.assertEqual(call["clone"], side == "a")
+                self.assertEqual(call["source_lang"], "spa" if side == "a" else "eng")
+                self.assertEqual(call["on_audio"] is not None, streaming)
+                self.assertIn("first_audio_queued_ms", bridge.snapshot()["turns"][0])
 
 
 if __name__ == "__main__":

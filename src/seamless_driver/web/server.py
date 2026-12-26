@@ -1,55 +1,27 @@
-#!/usr/bin/env python3
-"""Pequeña app local para configurar y usar el driver SeamlessM4T.
+"""Interfaz web de Seamless Driver y su API HTTP local.
 
-Sirve una interfaz web (sin dependencias externas) y expone un puente HTTP
-local sobre la API SeamlessM4T:
-
-    python3 app.py
-    # abre http://127.0.0.1:8765
-
-La app guarda su configuración en ~/.config/seamless-driver/config.json y
-enruta el audio capturado por el navegador hacia /v1/audio/translations (S2ST)
-para mantener una conversación de ida y vuelta entre dos idiomas.
+El servicio (``web/daemon.py``) hereda de aquí y añade el control del puente.
+Todo se procesa en este equipo con los motores de ``engines/``.
 """
 
 from __future__ import annotations
 
-import sys as _sys
-from pathlib import Path as _Path
-
-if __package__ in (None, ""):  # ejecutado como archivo: importar desde src/
-    _sys.path[0] = str(_Path(__file__).resolve().parents[2])
-
-import argparse
 import base64
 import json
 import os
 import sys
-import threading
 import time
 import traceback
 import urllib.parse
-import webbrowser
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any
 
 from seamless_driver.paths import ROOT
 from seamless_driver.i18n import EN, ICONS
-from seamless_driver.core.client import (
-    ENDPOINT_FORMATS,
-    ENDPOINT_NAMES,
-    ENDPOINT_PRESETS,
-    FORMAT_NAMES,
-    LANG_NAMES_ES,
-    LANGUAGES,
-    ConfigStore,
-    SeamlessDriver,
-    SeamlessError,
-    TurnResult,
-    detect_gufo,
-    validate_config,
-)
+from seamless_driver.core.config import ConfigStore
+from seamless_driver.engines import local as local_pipeline
+from seamless_driver.engines.catalog import ENGINES, LANGUAGE_INFO, NEUTTS_VOICES
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
@@ -151,10 +123,6 @@ class SeamlessHandler(BaseHTTPRequestHandler):
             raise ApiError("se esperaba un objeto JSON")
         return data
 
-    def _driver(self, config: dict[str, Any] | None = None) -> tuple[SeamlessDriver, dict[str, Any]]:
-        cfg = config or self.store.get()
-        return SeamlessDriver.from_config(cfg), cfg
-
     def _query_one(self, name: str, default: str) -> str:
         values = urllib.parse.parse_qs(self._url().query).get(name)
         return values[0] if values and values[0] else default
@@ -179,24 +147,16 @@ class SeamlessHandler(BaseHTTPRequestHandler):
                 self._send(200, body.encode("utf-8"), "text/javascript; charset=utf-8")
             elif parsed.path == "/api/config":
                 self._json({"config": self.store.get()})
-            elif parsed.path == "/api/languages":
-                self._json({"languages": LANGUAGES, "names_es": LANG_NAMES_ES})
-            elif parsed.path == "/api/endpoints/gufo":
-                self._json(detect_gufo())
-            elif parsed.path == "/api/endpoints":
+            elif parsed.path == "/api/catalog":
                 self._json({
-                    "functions": {
-                        op: {
-                            "name": ENDPOINT_NAMES[op],
-                            "formats": {name: FORMAT_NAMES[name] for name in formats},
-                            "paths": formats,
-                        }
-                        for op, formats in ENDPOINT_FORMATS.items()
-                    },
-                    "presets": {"seamless": ENDPOINT_PRESETS["seamless"]},
+                    "languages": [{"code": code, "short": info.short, "name": info.name, "english": info.english}
+                                  for code, info in LANGUAGE_INFO.items()],
+                    "ready": local_pipeline.ready_languages(),
+                    "installed": local_pipeline.installed_engines(),
+                    "engines": {layer: [{"id": key, "name": engine.name, "about": engine.about}
+                                        for key, engine in options.items()] for layer, options in ENGINES.items()},
+                    "voices": NEUTTS_VOICES,
                 })
-            elif parsed.path == "/api/health":
-                self._health()
             else:
                 self._error_json(404, "ruta no encontrada", "not_found")
         except ApiError as exc:
@@ -235,8 +195,6 @@ class SeamlessHandler(BaseHTTPRequestHandler):
                 "/api/asr": self._post_asr,
                 "/api/s2st": self._post_s2st,
                 "/api/conversation/turn": self._post_turn,
-                "/api/conversation/transcript": self._post_transcript,
-                "/api/health": self._post_health,
             }
             handler = routes.get(parsed.path)
             if handler is None:
@@ -245,8 +203,8 @@ class SeamlessHandler(BaseHTTPRequestHandler):
             handler()
         except ApiError as exc:
             self._error_json(exc.status, str(exc), exc.code)
-        except SeamlessError as exc:
-            self._error_json(502, str(exc), "seamless_error")
+        except local_pipeline.LocalPipelineError as exc:
+            self._error_json(502, str(exc), "engine_error")
         except ValueError as exc:
             self._error_json(400, str(exc), "bad_request")
         except Exception as exc:  # pragma: no cover
@@ -269,261 +227,71 @@ class SeamlessHandler(BaseHTTPRequestHandler):
 
     # -- endpoints ------------------------------------------------------------
 
-    def _health(self, override: dict[str, Any] | None = None) -> None:
-        cfg = self.store.get()
-        if override:
-            candidate = dict(cfg)
-            for key in ("base_url", "timeout_s", "api_key", "endpoints"):
-                if key in override:
-                    candidate[key] = override[key]
-            try:
-                cfg = validate_config(candidate)
-            except ValueError as exc:
-                raise ApiError(str(exc)) from exc
-        driver = SeamlessDriver.from_config(cfg)
-        report = driver.health_report()
-        self._json(report, 200 if report["ok"] else 502)
+    @staticmethod
+    def _text(payload: dict[str, Any], message: str) -> str:
+        text = payload.get("text")
+        if not isinstance(text, str) or not text.strip():
+            raise ApiError(message)
+        return text
 
-    def _post_health(self) -> None:
-        override: dict[str, Any] = {}
-        raw_length = self.headers.get("Content-Length")
-        if raw_length and raw_length != "0":
-            override = self._read_json()
-        self._health(override or None)
+    def _send_wav(self, audio: bytes, started: float) -> None:
+        self._send(200, audio, "audio/wav", headers={
+            "X-Latency-Ms": str(round((time.monotonic() - started) * 1000))})
 
     def _post_translate(self) -> None:
         payload = self._read_json()
-        text = payload.get("text")
-        if not isinstance(text, str) or not text.strip():
-            raise ApiError("escribe un texto para traducir")
+        text = self._text(payload, "escribe un texto para traducir")
         cfg = self.store.get()
-        driver, _ = self._driver(cfg)
-        source = str(payload.get("source_lang") or cfg["language_a"])
-        target = str(payload.get("target_lang") or cfg["language_b"])
-        endpoint = str(payload.get("endpoint") or "translate").strip().lower()
-        if endpoint not in ("translate", "responses"):
-            raise ApiError("endpoint debe ser 'translate' o 'responses'")
         started = time.monotonic()
-        if endpoint == "responses":
-            translated = driver.translate_responses(text, source, target)
-        else:
-            translated = driver.translate_text(text, source, target)
-        self._json(
-            {
-                "translated_text": translated,
-                "endpoint": endpoint,
-                "source_lang": source,
-                "target_lang": target,
-                "latency_ms": round((time.monotonic() - started) * 1000),
-            }
-        )
+        translated, engine = local_pipeline.get_default_pipeline().translate(
+            text, source_lang=str(payload.get("source_lang") or cfg["language_a"]),
+            target_lang=str(payload.get("target_lang") or cfg["language_b"]), cfg=cfg)
+        self._json({"translated_text": translated, "engine": engine,
+                    "latency_ms": round((time.monotonic() - started) * 1000)})
 
     def _post_tts(self) -> None:
         payload = self._read_json()
-        text = payload.get("text")
-        if not isinstance(text, str) or not text.strip():
-            raise ApiError("escribe un texto para sintetizar")
+        text = self._text(payload, "escribe un texto para generar la voz")
         cfg = self.store.get()
-        driver, _ = self._driver(cfg)
-        target_lang = str(payload.get("target_lang") or cfg["language_b"])
-        speaker_id = payload.get("speaker_id", cfg["speaker_b"])
         started = time.monotonic()
-        audio = driver.synthesize(text, target_lang=target_lang, speaker_id=speaker_id)
-        elapsed = round((time.monotonic() - started) * 1000)
-        self._send(
-            200,
-            audio,
-            "audio/wav",
-            headers={
-                "Content-Disposition": 'inline; filename="speech.wav"',
-                "X-Latency-Ms": str(elapsed),
-            },
-        )
+        audio, _engine = local_pipeline.get_default_pipeline().synthesize(
+            text, language=str(payload.get("target_lang") or cfg["language_b"]), cfg=cfg)
+        self._send_wav(audio, started)
 
     def _post_asr(self) -> None:
         audio = self._read_body(MAX_AUDIO_BODY)
         cfg = self.store.get()
-        driver, _ = self._driver(cfg)
-        language = self._query_one("language", cfg["language_a"])
-        filename = self._query_one("filename", "audio.wav")
         started = time.monotonic()
-        text = driver.transcribe(audio, language=language, filename=filename)
-        self._json(
-            {
-                "text": text,
-                "language": language,
-                "latency_ms": round((time.monotonic() - started) * 1000),
-            }
-        )
+        text = local_pipeline.get_default_pipeline().transcribe(
+            audio, language=self._query_one("language", cfg["language_a"]), cfg=cfg)
+        self._json({"text": text, "latency_ms": round((time.monotonic() - started) * 1000)})
 
     def _post_s2st(self) -> None:
         audio = self._read_body(MAX_AUDIO_BODY)
         cfg = self.store.get()
-        driver, _ = self._driver(cfg)
-        source = self._query_one("source_lang", cfg["language_a"])
-        target = self._query_one("target_lang", cfg["language_b"])
-        speaker = self._query_one("speaker_id", str(cfg["speaker_b"]))
-        filename = self._query_one("filename", "audio.wav")
-        started = time.monotonic()
-        translated = driver.speech_translate(
-            audio,
-            source_lang=source,
-            target_lang=target,
-            speaker_id=speaker,
-            filename=filename,
-        )
-        elapsed = round((time.monotonic() - started) * 1000)
-        self._send(
-            200,
-            translated,
-            "audio/wav",
-            headers={
-                "Content-Disposition": 'inline; filename="translated.wav"',
-                "X-Latency-Ms": str(elapsed),
-            },
-        )
-
-    def _direction(self, cfg: dict[str, Any]) -> tuple[str, str, int, str]:
-        direction = self._query_one("direction", "a2b").lower()
-        if direction in ("a2b", "a", "ab"):
-            return cfg["language_a"], cfg["language_b"], cfg["speaker_b"], "a2b"
-        if direction in ("b2a", "b", "ba"):
-            return cfg["language_b"], cfg["language_a"], cfg["speaker_a"], "b2a"
-        raise ApiError("direction debe ser 'a2b' o 'b2a'")
+        turn = local_pipeline.get_default_pipeline().converse(
+            audio, source_lang=self._query_one("source_lang", cfg["language_a"]),
+            target_lang=self._query_one("target_lang", cfg["language_b"]), cfg=cfg,
+            timeout=local_pipeline.FILE_TIMEOUT)
+        self._json_turn(turn)
 
     def _post_turn(self) -> None:
         audio = self._read_body(MAX_AUDIO_BODY)
         cfg = self.store.get()
-        driver, _ = self._driver(cfg)
-        source, target, speaker, direction = self._direction(cfg)
-        started = time.monotonic()
-        result: TurnResult = driver.converse(
-            audio,
-            source_lang=source,
-            target_lang=target,
-            speaker_id=speaker,
-            filename="turno.wav",
-            pipeline=cfg["pipeline"],
-            fallback=bool(cfg["fallback"]),
-            subtitles=False,
-        )
-        has_text = bool(result.source_text and result.translated_text)
-        self._json(
-            {
-                "audio_base64": base64.b64encode(result.audio).decode("ascii"),
-                "audio_mime": result.audio_mime,
-                "source_text": result.source_text,
-                "translated_text": result.translated_text,
-                "pipeline": result.pipeline,
-                "latency_ms": result.latency_ms or round((time.monotonic() - started) * 1000),
-                "warnings": result.warnings,
-                "source_lang": source,
-                "target_lang": target,
-                "speaker_id": speaker,
-                "direction": direction,
-                "needs_transcript": bool(cfg["subtitles"]) and not has_text,
-            }
-        )
+        languages = [cfg["language_a"], cfg["language_b"]]
+        direction = self._query_one("direction", "a2b")
+        if direction not in ("a2b", "b2a"):
+            raise ApiError("direction debe ser 'a2b' o 'b2a'")
+        source, target = languages if direction == "a2b" else reversed(languages)
+        self._json_turn(local_pipeline.get_default_pipeline().converse(
+            audio, source_lang=source, target_lang=target, cfg=cfg))
 
-    def _post_transcript(self) -> None:
-        audio = self._read_body(MAX_AUDIO_BODY)
-        cfg = self.store.get()
-        driver, _ = self._driver(cfg)
-        source = self._query_one("source_lang", cfg["language_a"])
-        target = self._query_one("target_lang", cfg["language_b"])
-        started = time.monotonic()
-        source_text, translated_text = driver.transcribe_turn(
-            audio,
-            source_lang=source,
-            target_lang=target,
-            filename="turno.wav",
-            # El S2ST de Gufo ya devuelve el texto traducido.
-            translated_text=self._query_one("translated_text", ""),
-        )
-        self._json(
-            {
-                "source_text": source_text,
-                "translated_text": translated_text,
-                "source_lang": source,
-                "target_lang": target,
-                "latency_ms": round((time.monotonic() - started) * 1000),
-            }
-        )
-
-
-def create_server(
-    host: str = "127.0.0.1",
-    port: int = 8765,
-    *,
-    store: ConfigStore | None = None,
-    static_dir: Path | None = None,
-) -> ThreadingHTTPServer:
-    config_store = store or ConfigStore()
-    server = ThreadingHTTPServer((host, port), SeamlessHandler)
-    server.daemon_threads = True
-    server.store = config_store  # type: ignore[attr-defined]
-    server.static_dir = static_dir or STATIC_DIR  # type: ignore[attr-defined]
-    return server
-
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="App local para configurar el driver SeamlessM4T y conversar por S2ST"
-    )
-    parser.add_argument(
-        "--host",
-        default=os.environ.get("SEAMLESS_DRIVER_HOST", "127.0.0.1"),
-        help="interfaz de escucha (por defecto 127.0.0.1)",
-    )
-    parser.add_argument(
-        "--port",
-        type=int,
-        default=int(os.environ.get("SEAMLESS_DRIVER_PORT", "8765")),
-        help="puerto local de la app (por defecto 8765)",
-    )
-    parser.add_argument("--config", help="ruta alternativa de config.json")
-    parser.add_argument("--url", help="cambia y guarda la URL base de SeamlessM4T")
-    parser.add_argument(
-        "--no-browser",
-        action="store_true",
-        help="no abrir el navegador automáticamente",
-    )
-    args = parser.parse_args(argv)
-
-    config_file = Path(args.config).expanduser() if args.config else None
-    store = ConfigStore(config_file)
-    if args.url:
-        try:
-            store.update({"base_url": args.url})
-        except ValueError as exc:
-            parser.error(str(exc))
-
-    try:
-        server = create_server(args.host, args.port, store=store)
-    except OSError as exc:
-        print(f"Error: no puedo abrir {args.host}:{args.port}: {exc}", file=sys.stderr)
-        return 1
-
-    display_host = "127.0.0.1" if args.host in ("0.0.0.0", "::") else args.host
-    url = f"http://{display_host}:{server.server_port}/"
-    config = store.get()
-    print(f"Seamless Driver en {url}")
-    print(f"API SeamlessM4T: {config['base_url']}  ({config['language_a']} ↔ {config['language_b']})")
-    print(f"Configuración: {store.path}")
-    if args.host not in ("127.0.0.1", "localhost", "::1"):
-        print("Aviso: la app no tiene autenticación; no la expongas en redes no confiables.")
-    print("Pulsa Ctrl+C para detenerla.")
-
-    if not args.no_browser:
-        threading.Timer(0.45, lambda: webbrowser.open(url)).start()
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        print("\nDeteniendo…")
-    finally:
-        server.server_close()
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
+    def _json_turn(self, turn: local_pipeline.LocalTurn) -> None:
+        self._json({
+            "audio_base64": base64.b64encode(turn.audio).decode("ascii"),
+            "source_text": turn.source_text,
+            "translated_text": turn.translated_text,
+            "engines": turn.engines,
+            "latency_ms": turn.latency_ms,
+            "warnings": turn.warnings,
+        })

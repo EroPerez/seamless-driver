@@ -1,96 +1,85 @@
 #!/usr/bin/env python3
-"""Motor de traducción rápida local para Seamless Driver.
+"""Proceso que ejecuta los modelos locales de Seamless Driver.
 
-Este proceso se ejecuta con el Python del entorno privado de la app
-(``venv/``) y carga una sola vez:
+Corre con el Python del entorno privado (``venv/``) y carga cada modelo la
+primera vez que se usa:
 
-* faster-whisper (``whisper-base`` en int8) para ASR.
-* Opus-MT es↔en convertido a CTranslate2 int8 para traducción de texto.
-* Piper (``es_ES-sharvard-medium`` y ``en_US-lessac-medium``) para TTS.
+* Voz a texto: Parakeet v3 (onnx-asr) o Whisper (faster-whisper).
+* Traducción: Opus-MT o paquetes de Argos Translate (CTranslate2).
+* Texto a voz: Piper o NeuTTS Mini.
 
-Habla por stdin/stdout con líneas JSON para que el daemon (que usa el Python
-del sistema con GTK) no necesite cargar estas dependencias.
+Habla por stdin/stdout con líneas JSON para que el servicio (que usa el Python
+del sistema) no necesite estas dependencias. No se conecta a Internet.
 """
 
 from __future__ import annotations
 
+import os
 import sys as _sys
 from pathlib import Path as _Path
 
 if __package__ in (None, ""):  # ejecutado como archivo: importar desde src/
     _sys.path[0] = str(_Path(__file__).resolve().parents[2])
 
-from seamless_driver.paths import ROOT
+# Antes de importar ninguna librería: ni telemetría ni descargas.
+os.environ.update(NEUTTS_TELEMETRY="0", DO_NOT_TRACK="1", HF_HUB_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1")
+
 import argparse
 import base64
 import io
 import json
-import os
+import re
 import sys
 import time
 import wave
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, Iterator
 
-# A partir de aquí las librerías pueden escribir avisos en stdout; reservamos
-# el stdout original solo para el protocolo JSON.
+from seamless_driver.engines import catalog
+
+# Las librerías pueden escribir avisos en stdout; el original se reserva para
+# el protocolo JSON.
 _PROTOCOL_OUT = None
 
-SUPPORTED_LANGUAGES = {"es": "es", "spa": "es", "en": "en", "eng": "en"}
-VOICE_FILES = {
-    "es": "es_ES-sharvard-medium",
-    "en": "en_US-lessac-medium",
-}
-PAIR_DIRS = {("es", "en"): "es-en", ("en", "es"): "en-es"}
+RATE = 16000
+THREADS = max(1, min(8, os.cpu_count() or 4))
+NEUTTS_LIMIT = 220  # caracteres; cada llamada a NeuTTS habla como mucho 30 s
 
 
 class WorkerError(RuntimeError):
     """Error explicable para devolver al proceso principal."""
 
 
-def _short_lang(code: str) -> str:
-    value = str(code or "").strip().lower()
-    if value not in SUPPORTED_LANGUAGES:
-        raise WorkerError(
-            "El motor rápido local solo admite español (spa/es) e inglés (eng/en)."
-        )
-    return SUPPORTED_LANGUAGES[value]
-
-
-def default_models_dir() -> Path:
-    override = os.environ.get("SEAMLESS_DRIVER_MODELS")
-    if override:
-        return Path(override).expanduser()
-    local = ROOT / "models"
-    if local.is_dir():
-        return local
-    xdg = Path(os.environ.get("XDG_DATA_HOME", "~/.local/share")).expanduser()
-    return xdg / "seamless-driver" / "models"
-
-
 def wav_to_float32(audio: bytes) -> Any:
-    """Convierte un WAV PCM16 a numpy float32 mono a 16 kHz."""
+    """Convierte un audio a numpy float32 mono a 16 kHz."""
     import numpy as np
 
     try:
         with wave.open(io.BytesIO(audio), "rb") as reader:
             channels = reader.getnchannels()
-            width = reader.getsampwidth()
             rate = reader.getframerate()
-            comptype = reader.getcomptype()
+            plain = reader.getsampwidth() == 2 and reader.getcomptype() == "NONE"
             frames = reader.readframes(reader.getnframes())
-    except (wave.Error, EOFError) as exc:
-        raise WorkerError(f"El audio recibido no es un WAV válido: {exc}") from exc
-    if comptype != "NONE" or width != 2:
-        raise WorkerError("El audio debe ser PCM de 16 bits.")
+    except (wave.Error, EOFError):
+        plain = False
+    if not plain:  # MP3, M4A, OGG, WAV de 24 bits…
+        from faster_whisper import decode_audio
+
+        try:
+            samples = decode_audio(io.BytesIO(audio), sampling_rate=RATE)
+        except Exception as exc:
+            raise WorkerError("No se puede leer ese archivo de audio.") from exc
+        if not len(samples):
+            raise WorkerError("El audio recibido está vacío.")
+        return samples
     if not frames or rate <= 0 or channels <= 0:
         raise WorkerError("El audio recibido está vacío.")
     samples = np.frombuffer(frames, dtype="<i2").astype(np.float32) / 32768.0
     if channels > 1:
         usable = (len(samples) // channels) * channels
         samples = samples[:usable].reshape(-1, channels).mean(axis=1)
-    if rate != 16000 and len(samples) > 1:
-        count = max(1, int(round(len(samples) * 16000 / rate)))
+    if rate != RATE and len(samples) > 1:
+        count = max(1, int(round(len(samples) * RATE / rate)))
         old_axis = np.linspace(0.0, 1.0, len(samples), endpoint=False)
         new_axis = np.linspace(0.0, 1.0, count, endpoint=False)
         samples = np.interp(new_axis, old_axis, samples).astype(np.float32)
@@ -107,264 +96,313 @@ def pcm16_to_wav(pcm: bytes, rate: int) -> bytes:
     return buffer.getvalue()
 
 
+def split_sentences(text: str, limit: int = 400) -> list[str]:
+    """Divide en frases; una frase más larga que ``limit`` se corta por palabras."""
+    result: list[str] = []
+    for sentence in re.split(r"(?<=[.!?…])\s+|(?<=[。！？])|\n+", text):
+        rest = sentence.strip()
+        while len(rest) > limit:
+            cut = rest.rfind(" ", 0, limit)
+            cut = cut if cut > 0 else limit
+            result.append(rest[:cut].strip())
+            rest = rest[cut:].strip()
+        if rest:
+            result.append(rest)
+    return result
+
+
+class ArgosPackage:
+    """Un paquete de Argos Translate, con su mismo tokenizador."""
+
+    def __init__(self, folder: Path, source: str, target: str) -> None:
+        import ctranslate2
+
+        self.translator = ctranslate2.Translator(
+            str(folder / "model"), device="cpu", compute_type="int8", intra_threads=min(4, THREADS))
+        prefix = json.loads((folder / "metadata.json").read_text(encoding="utf-8")).get("target_prefix")
+        self.prefix = [prefix] if prefix else None
+        self.pieces = None
+        if (folder / "sentencepiece.model").is_file():
+            import sentencepiece
+
+            self.pieces = sentencepiece.SentencePieceProcessor(model_file=str(folder / "sentencepiece.model"))
+        else:
+            from sacremoses import MosesDetokenizer, MosesPunctNormalizer, MosesTokenizer
+            from subword_nmt.apply_bpe import BPE
+
+            self.normalizer = MosesPunctNormalizer(source)
+            self.tokenizer = MosesTokenizer(source)
+            self.detokenizer = MosesDetokenizer(target)
+            with (folder / "bpe.model").open(encoding="utf-8") as codes:
+                self.bpe = BPE(codes)
+
+    def encode(self, sentence: str) -> list[str]:
+        if self.pieces is not None:
+            return self.pieces.encode(sentence, out_type=str)
+        words = " ".join(self.tokenizer.tokenize(self.normalizer.normalize(sentence)))
+        return self.bpe.segment_tokens(words.split(" "))
+
+    def decode(self, tokens: list[str]) -> str:
+        if self.pieces is not None:
+            return self.pieces.decode_pieces(tokens).replace("▁", " ").replace("_", " ").strip()
+        return self.detokenizer.detokenize(" ".join(tokens).replace("@@ ", "").split(" ")).strip()
+
+    def translate(self, sentences: list[str]) -> list[str]:
+        output = self.translator.translate_batch(
+            [self.encode(sentence) for sentence in sentences],
+            target_prefix=[self.prefix] * len(sentences) if self.prefix else None,
+            replace_unknowns=True, beam_size=4, length_penalty=0.2, max_decoding_length=512)
+        skip = len(self.prefix or ())
+        return [self.decode(item.hypotheses[0][skip:]) for item in output]
+
+
+class OpusModel:
+    def __init__(self, folder: Path) -> None:
+        import ctranslate2
+        import sentencepiece
+
+        self.translator = ctranslate2.Translator(
+            str(folder / "ct2"), device="cpu", compute_type="int8", intra_threads=min(4, THREADS))
+        self.source = sentencepiece.SentencePieceProcessor(model_file=str(folder / "source.spm"))
+        self.target = sentencepiece.SentencePieceProcessor(model_file=str(folder / "target.spm"))
+
+    def translate(self, sentences: list[str]) -> list[str]:
+        output = self.translator.translate_batch(
+            [self.source.encode(sentence, out_type=str) for sentence in sentences],
+            beam_size=2, max_decoding_length=512)
+        return [self.target.decode(item.hypotheses[0]).strip() for item in output]
+
+
 class LocalModels:
-    """Carga perezosa de los modelos dentro del entorno local."""
+    """Carga perezosa de los modelos. Solo hay un reconocedor en memoria a la vez."""
 
     def __init__(self, models_dir: Path) -> None:
         self.models_dir = models_dir
-        self._whisper: Any = None
-        self._translators: dict[str, tuple[Any, Any, Any]] = {}
-        self._voices: dict[str, Any] = {}
-        self._loaded = False
+        self._asr: tuple[str, Any] = ("", None)
+        self._cache: dict[str, Any] = {}
+        self._cloned: tuple | None = None
 
     @property
-    def loaded(self) -> bool:
-        return self._loaded
+    def loaded(self) -> list[str]:
+        return [name for name in (self._asr[0], *self._cache) if name]
 
-    def load(self) -> None:
-        if self._loaded:
-            return
-        missing: list[str] = []
-        for relative in (
-            "whisper-base/config.json",
-            "whisper-base/model.bin",
-            "whisper-base/tokenizer.json",
-            "whisper-base/vocabulary.txt",
-            "es-en/ct2/model.bin",
-            "es-en/source.spm",
-            "es-en/target.spm",
-            "en-es/ct2/model.bin",
-            "en-es/source.spm",
-            "en-es/target.spm",
-            "es_ES-sharvard-medium.onnx",
-            "es_ES-sharvard-medium.onnx.json",
-            "en_US-lessac-medium.onnx",
-            "en_US-lessac-medium.onnx.json",
-        ):
-            if not (self.models_dir / relative).is_file():
-                missing.append(relative)
+    def _load(self, name: str, build: Callable[[], Any]) -> Any:
+        missing = [path for path in catalog.component_files(name) if not (self.models_dir / path).is_file()]
         if missing:
-            raise WorkerError(
-                "Faltan modelos rápidos locales en "
-                f"{self.models_dir}: {', '.join(missing[:4])}"
-                + ("…" if len(missing) > 4 else "")
-            )
-
+            raise WorkerError(f"Falta el modelo {name} ({missing[0]}). Repite la instalación para descargarlo.")
         try:
+            return build()
+        except ImportError as exc:
+            raise WorkerError(f"Falta una dependencia del modelo {name}: {exc}. Repite la instalación.") from exc
+        except Exception as exc:
+            raise WorkerError(f"No se pudo cargar el modelo {name}: {exc}") from exc
+
+    def _cached(self, name: str, build: Callable[[], Any]) -> Any:
+        if name not in self._cache:
+            self._cache[name] = self._load(name, build)
+        return self._cache[name]
+
+    # -- voz a texto ----------------------------------------------------------
+
+    def _recognizer(self, engine: str) -> Any:
+        if self._asr[0] == engine:
+            return self._asr[1]
+        folder = str(self.models_dir / engine)
+
+        def build() -> Any:
+            if engine == "parakeet":
+                import onnx_asr
+
+                return onnx_asr.load_model("nemo-parakeet-tdt-0.6b-v3", folder, quantization="int8")
             from faster_whisper import WhisperModel
-        except ImportError as exc:
-            raise WorkerError(
-                "faltan las dependencias del motor rápido local (faster-whisper)."
-            ) from exc
-        try:
-            import ctranslate2
-            import sentencepiece as spm
-        except ImportError as exc:
-            raise WorkerError(
-                "faltan las dependencias del motor rápido local (ctranslate2/sentencepiece)."
-            ) from exc
-        try:
-            try:
-                from piper_tts import PiperVoice
-            except ImportError:  # compatibilidad con versiones anteriores
-                from piper import PiperVoice
-        except ImportError as exc:
-            raise WorkerError(
-                "faltan las dependencias del motor rápido local (piper-tts)."
-            ) from exc
 
-        try:
-            cpu_count = os.cpu_count() or 4
-            self._whisper = WhisperModel(
-                str(self.models_dir / "whisper-base"),
-                device="cpu",
-                compute_type="int8",
-                local_files_only=True,
-                cpu_threads=max(1, min(8, cpu_count)),
-            )
-            for pair, folder in PAIR_DIRS.items():
-                base = self.models_dir / folder
-                translator = ctranslate2.Translator(
-                    str(base / "ct2"),
-                    device="cpu",
-                    compute_type="int8",
-                    intra_threads=max(1, min(4, cpu_count)),
-                )
-                source_spm = spm.SentencePieceProcessor(
-                    model_file=str(base / "source.spm")
-                )
-                target_spm = spm.SentencePieceProcessor(
-                    model_file=str(base / "target.spm")
-                )
-                self._translators[pair[1]] = (translator, source_spm, target_spm)
-            for lang, name in VOICE_FILES.items():
-                voice_path = self.models_dir / f"{name}.onnx"
-                self._voices[lang] = PiperVoice.load(
-                    str(voice_path),
-                    config_path=str(voice_path) + ".json",
-                )
-        except Exception as exc:
-            self._whisper = None
-            self._translators.clear()
-            self._voices.clear()
-            raise WorkerError(f"No se pudieron cargar los modelos locales: {exc}") from exc
-        self._loaded = True
+            return WhisperModel(folder, device="cpu", compute_type="int8", local_files_only=True,
+                                cpu_threads=THREADS)
 
-    def transcribe(self, audio: bytes, language: str) -> str:
-        self.load()
+        self._asr = ("", None)  # libera el anterior antes de cargar otro
+        self._asr = (engine, self._load(engine, build))
+        return self._asr[1]
+
+    def transcribe(self, audio: bytes, language: str, engine: str, vocabulary: str = "") -> str:
         samples = wav_to_float32(audio)
+        model = self._recognizer(engine)
         try:
-            segments, _info = self._whisper.transcribe(
-                samples,
-                language=language,
-                beam_size=1,
-                condition_on_previous_text=False,
-                temperature=0.0,
-                vad_filter=False,
-                without_timestamps=True,
-            )
-            text = " ".join(segment.text.strip() for segment in segments).strip()
+            if engine == "parakeet":
+                parts = [model.recognize(piece, sample_rate=RATE) for piece in self._pieces(samples)]
+            else:
+                segments, _info = model.transcribe(
+                    samples, language=language, beam_size=1, condition_on_previous_text=False,
+                    temperature=0.0, vad_filter=len(samples) > 30 * RATE, without_timestamps=True,
+                    hotwords=vocabulary or None)
+                parts = [segment.text for segment in segments]
         except Exception as exc:
-            raise WorkerError(f"Error en el reconocimiento de voz local: {exc}") from exc
-        return " ".join(text.split())
+            raise WorkerError(f"Error en el reconocimiento de voz: {exc}") from exc
+        return " ".join(" ".join(parts).split())
 
-    def translate(self, text: str, source: str, target: str) -> str:
-        self.load()
-        model = self._translators.get(target)
-        if model is None:
-            raise WorkerError(
-                "El motor rápido local solo cubre español ↔ inglés."
-            )
-        translator, source_spm, target_spm = model
+    @staticmethod
+    def _pieces(samples: Any) -> Iterator[Any]:
+        """Parakeet lee el audio de una vez: los archivos largos se cortan en los silencios."""
+        if len(samples) <= 30 * RATE:
+            yield samples
+            return
+        from faster_whisper.vad import VadOptions, get_speech_timestamps
+
+        for item in get_speech_timestamps(samples, VadOptions(max_speech_duration_s=25)):
+            yield samples[item["start"]:item["end"]]
+
+    # -- traducción -----------------------------------------------------------
+
+    def _translators(self, engine: str, source: str, target: str) -> list[Any]:
+        if engine == "opus":
+            name = f"opus/{source}-{target}"
+            return [self._cached(name, lambda: OpusModel(self.models_dir / f"{source}-{target}"))]
+        result = []
+        for name in catalog.argos_route(source, target):
+            pair = name.removeprefix("argos/").split("_")
+            result.append(self._cached(name, lambda n=name, p=pair: ArgosPackage(self.models_dir / n, *p)))
+        return result
+
+    def translate(self, text: str, source: str, target: str, engine: str) -> str:
+        sentences = split_sentences(text)
+        if not sentences:
+            raise WorkerError("No hay texto que traducir.")
+        for model in self._translators(engine, source, target):
+            try:
+                sentences = model.translate(sentences)
+            except Exception as exc:
+                raise WorkerError(f"Error traduciendo: {exc}") from exc
+        translated = " ".join(sentence for sentence in sentences if sentence)
+        if not translated:
+            raise WorkerError("La traducción devolvió un texto vacío.")
+        return translated
+
+    # -- texto a voz ----------------------------------------------------------
+
+    def _piper(self, language: str) -> Any:
+        name = catalog.LANGUAGE_INFO[catalog.language_code(language)].voice
+
+        def build() -> Any:
+            from piper_tts import PiperVoice
+
+            return PiperVoice.load(str(self.models_dir / f"{name}.onnx"))
+
+        return self._cached(f"piper/{name}", build)
+
+    def _neutts(self) -> Any:
+        def build() -> Any:
+            from neutts import NeuTTSMini
+
+            # Semilla fija: la voz suena igual en todos los turnos.
+            return NeuTTSMini(str(self.models_dir / "neutts"), seed=7, telemetry=False)
+
+        return self._cached("neutts", build)
+
+    def _speaker(self, model: Any, language: str, voice: str, clone: dict[str, str] | None) -> str | None:
+        if clone:
+            path = Path(clone["path"])
+            stat = path.stat()
+            key = (str(path), stat.st_mtime_ns, stat.st_size, clone["transcript"], clone["language"])
+            if self._cloned != key:
+                if self._cloned is not None:
+                    model.remove_voice("user")
+                    self._cloned = None
+                model.add_voice("user", str(path), clone["transcript"], language=clone["language"])
+                self._cloned = key
+            return "user"
+        # Una voz grabada en otro idioma tendría acento: se usa la propia del idioma.
+        return voice if catalog.NEUTTS_VOICES.get(voice) == language else None
+
+    def _speech(self, text: str, language: str, engine: str, voice: str,
+                clone: dict[str, str] | None) -> Iterator[tuple[bytes, int]]:
+        import numpy as np
+
+        if engine == "neutts":
+            model = self._neutts()
+            speaker = self._speaker(model, language, voice, clone)
+            for sentence in split_sentences(text, NEUTTS_LIMIT):
+                for samples in model.infer_stream(sentence, speaker=speaker, language=language):
+                    yield (np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes(), model.sample_rate
+            return
+        for chunk in self._piper(language).synthesize(text):
+            yield chunk.audio_int16_bytes, chunk.sample_rate
+
+    def synthesize(self, text: str, language: str, engine: str, voice: str = "",
+                   clone: dict[str, str] | None = None, on_audio=None) -> bytes:
+        if not text.strip():
+            raise WorkerError("No hay texto que pronunciar.")
+        chunks: list[bytes] = []
+        rate = 22050
         try:
-            tokens = source_spm.encode(text, out_type=str)
-            if not tokens:
-                raise WorkerError("El texto reconocido está vacío.")
-            output = translator.translate_batch(
-                [tokens],
-                beam_size=2,
-                max_decoding_length=512,
-            )
-            translated = target_spm.decode(output[0].hypotheses[0]).strip()
+            for pcm, rate in self._speech(text, language, engine, voice, clone):
+                if not pcm:
+                    continue
+                chunks.append(pcm)
+                if on_audio is not None:
+                    on_audio(pcm16_to_wav(pcm, rate))
         except WorkerError:
             raise
         except Exception as exc:
-            raise WorkerError(f"Error traduciendo en local: {exc}") from exc
-        if not translated:
-            raise WorkerError("La traducción local devolvió un texto vacío.")
-        return translated
+            raise WorkerError(f"Error generando la voz: {exc}") from exc
+        if not chunks:
+            raise WorkerError("La síntesis de voz devolvió audio vacío.")
+        return pcm16_to_wav(b"".join(chunks), rate)
 
-    def synthesize(self, text: str, language: str, on_audio=None) -> bytes:
-        self.load()
-        voice = self._voices.get(language)
-        if voice is None:
-            raise WorkerError("No hay una voz Piper instalada para ese idioma.")
-        try:
-            chunks: list[bytes] = []
-            rate = int(getattr(voice.config, "sample_rate", 22050))
-            for chunk in voice.synthesize(text):
-                chunks.append(chunk.audio_int16_bytes)
-                rate = int(getattr(chunk, "sample_rate", rate) or rate)
-                if on_audio is not None:
-                    on_audio(pcm16_to_wav(chunk.audio_int16_bytes, rate))
-            pcm = b"".join(chunks)
-        except Exception as exc:
-            raise WorkerError(f"Error sintetizando voz local: {exc}") from exc
-        if not pcm:
-            raise WorkerError("La síntesis de voz local devolvió audio vacío.")
-        return pcm16_to_wav(pcm, rate)
 
-    def converse(
-        self,
-        audio: bytes,
-        *,
-        source_lang: str,
-        target_lang: str,
-        on_audio=None,
-    ) -> dict[str, Any]:
-        source = _short_lang(source_lang)
-        target = _short_lang(target_lang)
-        if source == target or (source, target) not in PAIR_DIRS:
-            raise WorkerError(
-                "El motor rápido local solo cubre traducción entre español e inglés."
-            )
-        started = time.monotonic()
-        source_text = self.transcribe(audio, source)
-        if not source_text:
-            raise WorkerError("El reconocimiento de voz local no devolvió texto.")
-        translated_text = self.translate(source_text, source, target)
-        audio_out = self.synthesize(translated_text, target, on_audio=on_audio)
-        return {
-            "ok": True,
-            "audio_base64": base64.b64encode(audio_out).decode("ascii") if on_audio is None else "",
-            "audio_mime": "audio/wav",
-            "source_text": source_text,
-            "translated_text": translated_text,
-            "pipeline": "local",
-            "latency_ms": round((time.monotonic() - started) * 1000),
-        }
+def _decode(request: dict[str, Any]) -> bytes:
+    try:
+        audio = base64.b64decode(request.get("audio_base64") or "", validate=True)
+    except ValueError as exc:
+        raise WorkerError("El audio recibido no está en base64 válido.") from exc
+    if not audio:
+        raise WorkerError("No se recibió audio.")
+    return audio
+
+
+def _encode(audio: bytes) -> str:
+    return base64.b64encode(audio).decode("ascii")
 
 
 class LocalWorker:
+    """Atiende las peticiones; el servicio ya decide qué motor usa cada capa."""
+
     def __init__(self, models_dir: Path) -> None:
         self.models = LocalModels(models_dir)
-        self.models_dir = models_dir
-
-    def _status(self) -> dict[str, Any]:
-        return {
-            "ok": True,
-            "ready": True,
-            "loaded": self.models.loaded,
-            "models_dir": str(self.models_dir),
-            "languages": ["es", "en"],
-            "pairs": ["spa->eng", "eng->spa"],
-        }
 
     def handle(self, request: dict[str, Any]) -> dict[str, Any]:
-        command = str(request.get("cmd") or "").strip().lower()
+        command = str(request.get("cmd") or "")
+        source, target = str(request.get("source") or ""), str(request.get("target") or "")
+        asr, mt, tts = (str(request.get(layer) or "") for layer in ("asr", "mt", "tts"))
+        started = time.monotonic()
+        result: dict[str, Any] = {"ok": True}
         if command == "ping":
-            return self._status()
+            return {**result, "loaded": self.models.loaded}
         if command == "warmup":
-            self.models.load()
-            return self._status()
-        if command == "synthesize":
+            self.models._recognizer(asr)
+            self.models._translators(mt, source, target)
+            self.models._neutts() if tts == "neutts" else self.models._piper(target)
+            return {**result, "loaded": self.models.loaded}
+        if command not in ("transcribe", "translate", "synthesize", "converse"):
+            raise WorkerError(f"Comando desconocido: {command or 'vacío'}")
+
+        text = str(request.get("text") or "")
+        if command in ("transcribe", "converse"):
+            text = self.models.transcribe(_decode(request), source, asr, str(request.get("vocabulary") or ""))
+            result["source_text"] = text
+            if not text and command == "converse":
+                raise WorkerError("No se reconoció ninguna palabra.")
+        if command in ("translate", "converse"):
+            if source != target:
+                text = self.models.translate(text, source, target, mt)
+            result["translated_text"] = text
+        if command in ("synthesize", "converse"):
+            streaming = bool(request.get("stream"))
             audio = self.models.synthesize(
-                str(request.get("text") or ""), _short_lang(request.get("target_lang"))
-            )
-            return {"ok": True, "audio_base64": base64.b64encode(audio).decode("ascii")}
-        if command == "translate":
-            source = _short_lang(request.get("source_lang"))
-            target = _short_lang(request.get("target_lang"))
-            if (source, target) not in PAIR_DIRS:
-                raise WorkerError("Solo se admite español ↔ inglés en local.")
-            audio = base64.b64decode(request.get("audio_base64") or "", validate=True)
-            source_text = self.models.transcribe(audio, source)
-            if not source_text:
-                raise WorkerError("No se reconoció texto.")
-            return {"ok": True, "source_text": source_text,
-                    "translated_text": self.models.translate(source_text, source, target)}
-        if command == "converse":
-            encoded = request.get("audio_base64")
-            if not isinstance(encoded, str) or not encoded:
-                raise WorkerError("No se recibió audio para traducir.")
-            try:
-                audio = base64.b64decode(encoded, validate=True)
-            except Exception as exc:
-                raise WorkerError("El audio recibido no está en base64 válido.") from exc
-            result = self.models.converse(
-                audio,
-                source_lang=str(request.get("source_lang") or ""),
-                target_lang=str(request.get("target_lang") or ""),
-                on_audio=(
-                    lambda audio: _write_response({
-                        "ok": True, "event": "audio",
-                        "audio_base64": base64.b64encode(audio).decode("ascii"),
-                    })
-                ) if request.get("stream") else None,
-            )
-            result["models_dir"] = str(self.models_dir)
-            return result
-        raise WorkerError(f"Comando local desconocido: {command or 'vacío'}")
+                text, target, tts, str(request.get("voice") or ""), request.get("clone"),
+                on_audio=(lambda chunk: _write_response(
+                    {"ok": True, "event": "audio", "audio_base64": _encode(chunk)})) if streaming else None)
+            result["audio_base64"] = "" if streaming else _encode(audio)
+        result["latency_ms"] = round((time.monotonic() - started) * 1000)
+        return result
 
 
 def _write_response(payload: dict[str, Any]) -> None:
@@ -377,12 +415,10 @@ def main(argv: list[str] | None = None) -> int:
     global _PROTOCOL_OUT
     _PROTOCOL_OUT = sys.stdout.buffer
     sys.stdout = sys.stderr
-    parser = argparse.ArgumentParser(description="Motor rápido local de Seamless Driver")
-    parser.add_argument("--models", help="directorio de modelos locales")
+    parser = argparse.ArgumentParser(description="Motores locales de Seamless Driver")
+    parser.add_argument("--models", help="directorio de modelos")
     args = parser.parse_args(argv)
-    worker = LocalWorker(
-        Path(args.models).expanduser() if args.models else default_models_dir()
-    )
+    worker = LocalWorker(Path(args.models).expanduser() if args.models else catalog.models_dir())
     for line in sys.stdin.buffer:
         if not line.strip():
             continue
@@ -390,13 +426,11 @@ def main(argv: list[str] | None = None) -> int:
             request = json.loads(line.decode("utf-8"))
             if not isinstance(request, dict):
                 raise WorkerError("se esperaba un objeto JSON")
-            if str(request.get("cmd") or "").strip().lower() == "quit":
+            if request.get("cmd") == "quit":
                 _write_response({"ok": True})
                 return 0
             response = worker.handle(request)
-        except WorkerError as exc:
-            response = {"ok": False, "error": str(exc)}
-        except Exception as exc:  # red de seguridad del protocolo
+        except Exception as exc:  # el proceso debe seguir atendiendo peticiones
             response = {"ok": False, "error": str(exc) or exc.__class__.__name__}
         _write_response(response)
     return 0
