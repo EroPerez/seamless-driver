@@ -2255,6 +2255,8 @@
       if (!$("floatSwitch").checked) closeFloat();
       else if (state && state.bridge.running) openFloat();
     });
+    // Sin el onsubmit inline: la CSP (script-src 'self') lo bloquearía.
+    $("settingsForm").addEventListener("submit", (event) => event.preventDefault());
     try {
       catalog = await api("/api/catalog");
       populateLanguages();
