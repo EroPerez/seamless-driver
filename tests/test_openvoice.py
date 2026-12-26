@@ -34,6 +34,17 @@ class TemporaryFolder(unittest.TestCase):
         self.reference.write_bytes(b"mi voz")
 
 
+class ReadyTests(TemporaryFolder):
+    def test_only_complete_languages_are_offered(self):
+        cfg = validate_config({})
+        with mock.patch.object(openvoice, "openvoice_python", return_value=self.root / "python"):
+            self.assertEqual(openvoice.ready_languages(cfg), [])
+            (self.root / "python").touch()
+            with mock.patch.object(openvoice.OpenVoicePaths, "missing",
+                                   lambda _paths, code: None if code in ("es", "ja") else Path("falta")):
+                self.assertEqual(openvoice.ready_languages(cfg), ["spa", "jpn"])
+
+
 class FakeService(VoiceClonerService):
     """El servicio real con modelos simulados."""
 
