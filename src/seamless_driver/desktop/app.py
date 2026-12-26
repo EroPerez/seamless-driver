@@ -629,7 +629,14 @@ class SeamlessDesktopApp(Adw.Application):
         self.bridge_button.set_valign(Gtk.Align.CENTER)
         self.bridge_button.set_size_request(170, 46)
         self.bridge_button.connect("clicked", self._on_bridge_clicked)
+        self.mute_button = Gtk.Button()
+        self._set_button(self.mute_button, _("Apagar micrófono"), "microphone-sensitivity-high-symbolic")
+        self.mute_button.add_css_class("pill")
+        self.mute_button.set_valign(Gtk.Align.CENTER)
+        self.mute_button.set_size_request(190, 46)
+        self.mute_button.connect("clicked", self._on_mute_clicked)
         hero_row.append(hero_text)
+        hero_row.append(self.mute_button)
         hero_row.append(self.bridge_button)
         hero.append(hero_row)
         self.hero_error_label = _label("", css="error-text", wrap=True, xalign=0.0)
@@ -718,6 +725,9 @@ class SeamlessDesktopApp(Adw.Application):
             panel.append(level)
             hint = _label(SIDE_HINTS[side], css="muted", wrap=True, xalign=0.0)
             panel.append(hint)
+            if side == "a":
+                self.voice_note = _label("", css="muted", wrap=True, xalign=0.0)
+                panel.append(self.voice_note)
             latency = _label(_("Sin respuestas todavía"), css="muted", xalign=0.0)
             panel.append(latency)
             side_error = _label("", css="error-text", wrap=True, xalign=0.0)
@@ -1031,12 +1041,19 @@ class SeamlessDesktopApp(Adw.Application):
         choose_voice = Gtk.Button.new_with_label(_("Elegir WAV…"))
         choose_voice.set_valign(Gtk.Align.CENTER)
         choose_voice.connect("clicked", self._on_choose_voice)
+        self.row_voice_test = Adw.ActionRow()
+        self.row_voice_test.set_title(_("Probar mi voz"))
+        self.row_voice_test.set_subtitle(_("Oye el texto de tu grabación traducido, tal como lo oirá la otra persona."))
+        self.voice_test_button = Gtk.Button.new_with_label(_("Escuchar"))
+        self.voice_test_button.set_valign(Gtk.Align.CENTER)
+        self.voice_test_button.connect("clicked", self._on_test_voice)
         self.row_voice_reference.add_suffix(choose_voice)
+        self.row_voice_test.add_suffix(self.voice_test_button)
         self.row_voice_transcript = Adw.EntryRow()
         self.row_voice_transcript.set_title(_("Texto exacto de la grabación"))
         self.row_voice_transcript.connect("changed", self._on_setting_changed)
         for row in (self.row_lang_a, self.row_lang_b, *self.voice_rows.values(), self.row_voice_clone,
-                    self.row_voice_reference, self.row_voice_transcript):
+                    self.row_voice_reference, self.row_voice_transcript, self.row_voice_test):
             lang_group.add(row)
         page.add(lang_group)
 
@@ -1319,6 +1336,24 @@ class SeamlessDesktopApp(Adw.Application):
             error,
         )
 
+    def _on_mute_clicked(self, *_args: Any) -> None:
+        action = "unmute" if (self._last_bridge or {}).get("muted") else "mute"
+        self._run_async(
+            lambda: self.client.request("POST", f"/api/bridge/{action}"),
+            self._apply_state,
+            lambda exc: self._toast(_("No se pudo cambiar el micrófono: {0}", exc), 5),
+        )
+
+    def _update_mute_button(self, muted: bool) -> None:
+        self._set_button(
+            self.mute_button, _("Encender micrófono") if muted else _("Apagar micrófono"),
+            "microphone-disabled-symbolic" if muted else "microphone-sensitivity-high-symbolic")
+        self.mute_button.set_sensitive(self.daemon_connected)
+        if muted:
+            self.mute_button.add_css_class("destructive-action")
+        else:
+            self.mute_button.remove_css_class("destructive-action")
+
     def _on_clear_turns(self, *_args: Any) -> None:
         if not self.daemon_connected:
             return
@@ -1480,6 +1515,29 @@ class SeamlessDesktopApp(Adw.Application):
                 saved, lambda exc: self._toast(str(exc)))
 
         dialog.open(self.window, None, chosen)
+
+    def _on_test_voice(self, *_args: Any) -> None:
+        """Dice en el idioma remoto, con tu voz, el texto de la grabación."""
+        from seamless_driver.desktop.tools import call, temp_wav
+
+        self.voice_test_button.set_sensitive(False)
+        self._toast(_("Preparando tu voz…"))
+
+        def work() -> str:
+            return temp_wav(call(self.client.base_url, "/api/voice-test", b"", "application/json")[0])
+
+        def play(path: str) -> None:
+            self.voice_test_button.set_sensitive(True)
+            stream = Gtk.MediaFile.new_for_filename(path)
+            stream.connect("notify::ended", lambda *_a: Path(path).unlink(missing_ok=True))
+            self._voice_test = stream  # sin referencia, dejaría de sonar
+            stream.play()
+
+        def failed(exc: Exception) -> None:
+            self.voice_test_button.set_sensitive(True)
+            self._toast(str(exc), 6)
+
+        self._run_async(work, play, failed)
 
     def _on_setting_changed(self, *_args: Any) -> None:
         if self._loading or self._loading_devices:
@@ -1715,6 +1773,8 @@ class SeamlessDesktopApp(Adw.Application):
         for cls in ("suggested-action", "destructive-action"):
             self.bridge_button.remove_css_class(cls)
         self.bridge_button.add_css_class("suggested-action")
+        self._update_mute_button(False)
+        self.voice_note.set_text("")
         for side in ("a", "b"):
             widgets = self.side_widgets[side]
             self._set_pill(widgets["state"], _("Sin conexión"), "error")
@@ -1786,6 +1846,8 @@ class SeamlessDesktopApp(Adw.Application):
             else _("Inicia el puente para traducir tu voz y la de la persona remota.")
         )
         self._update_bridge_button(running)
+        muted = bool(bridge.get("muted"))
+        self._update_mute_button(muted)
         if bridge_error:
             self.hero_error_label.set_text(bridge_error)
             self.hero_error_label.set_visible(True)
@@ -1807,6 +1869,8 @@ class SeamlessDesktopApp(Adw.Application):
                 "listening": "idle",
                 "idle": "idle",
             }.get(side_state, "idle")
+            if side == "a" and muted and side_state in ("idle", "listening"):
+                label, kind = _("Micrófono apagado"), "error"
             self._set_pill(widgets["state"], label, kind)
             level = 0.0
             if running:
@@ -1823,6 +1887,12 @@ class SeamlessDesktopApp(Adw.Application):
             side_error = str(info.get("error") or "")
             widgets["error"].set_text(side_error)
             widgets["error"].set_visible(bool(side_error))
+        voice = ((self.state or {}).get("local") or {}).get("voice") or {}
+        problem = str(voice.get("problem") or "")
+        self.voice_note.set_text(
+            _("No se usa tu voz: {0}", _(problem)) if problem
+            else _("La persona remota oye tu voz imitada.") if voice.get("enabled")
+            else _("La persona remota oye una voz estándar. Para que oiga la tuya, actívala en Ajustes → Idiomas y voces."))
         self._render_config_dependent()
 
         turns = bridge.get("turns") or []

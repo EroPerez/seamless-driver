@@ -411,6 +411,8 @@ equipo. La app de escritorio usa estos endpoints JSON:
 | `POST /api/bridge/start` | inicia el puente manos libres |
 | `POST /api/bridge/stop` | detiene el puente |
 | `POST /api/bridge/restart` | reinicia el puente |
+| `POST /api/bridge/mute` · `unmute` | apaga o enciende tu micrófono |
+| `POST /api/voice-test` | WAV de prueba con tu voz en el idioma remoto |
 | `POST /api/turns/clear` | limpia el historial de turnos |
 | `POST /api/translate` | traduce `text` de `source_lang` a `target_lang` |
 | `POST /api/tts` | devuelve un WAV con `text` leído en `target_lang` |
@@ -459,8 +461,10 @@ python3 src/seamless_driver/web/daemon.py --teardown-audio   # descarga los disp
 ## Streaming en el puente de escritorio
 
 En **Ajustes → Puente de audio y detección de voz** está activada la traducción
-por fragmentos. Se envía audio tras 400 ms de pausa o, si la voz continúa,
-cada 4 segundos como máximo. Captura, inferencia y reproducción se solapan.
+por fragmentos. Se envía audio tras 400 ms de pausa. Si la voz continúa, a partir
+de 4 segundos se corta en la primera pausa breve; si no la hay, a los 6 segundos,
+en el punto más silencioso. Solo se traduce lo que ya forma una frase o cláusula;
+el resto espera al siguiente fragmento para no perder el contexto. Captura, inferencia y reproducción se solapan.
 Los cambios requieren reiniciar el puente. Desactivar esta opción restaura
 los límites de frase tradicionales.
 
@@ -470,6 +474,8 @@ los límites de frase tradicionales.
   temporales; reinicia la conexión si cambia la frecuencia de voz o se interrumpe.
 - **Turnos:** cada lado tiene su propio hilo y cola de traducción. Qué pasa al
   hablar a la vez lo decide `overlap`.
+- **Continuidad:** los trozos de voz se reproducen seguidos, con 0,2 s entregados por
+  adelantado. Si quedan más de 2 s por sonar, Piper habla hasta un 20 % más deprisa.
 - **Saturación:** las colas admiten 32 fragmentos de inferencia por lado y 256
   de salida. Si el motor no sigue el ritmo se acumula retraso, y solo al llenarse
   se omiten fragmentos con aviso.
@@ -477,8 +483,15 @@ los límites de frase tradicionales.
 El historial indica el tiempo desde el cierre del fragmento hasta el primer
 audio **encolado**; no mide el instante físicamente audible ni incluye la
 captura o el silencio anterior. El reconocimiento trabaja con fragmentos completos,
-sin hipótesis parciales revisables. El corte máximo puede dividir palabras o
-perder contexto: aumenta su duración si prima la calidad. La app web conserva su flujo por turnos.
+sin hipótesis parciales revisables. Si prima la calidad, aumenta la duración máxima
+del fragmento. La app web conserva su flujo por turnos.
+
+## Apagar el micrófono
+
+El botón **Apagar micrófono** de **Llamada** deja de capturar tu voz sin detener el
+puente: sigues oyendo la traducción de la otra persona. Lo que dijiste antes de
+pulsarlo se traduce. El estado se conserva hasta que lo enciendas o se reinicie el
+servicio.
 
 ## Usar tu voz
 
@@ -486,6 +499,9 @@ Con NeuTTS Mini instalado, activa **Ajustes → Idiomas y voces → Usar mi voz 
 traducir hacia la llamada** y elige un WAV de 3 a 20 segundos (mejor, de 5 a 8)
 en tu idioma y sin ruido. La app rellena el texto de la grabación: corrígelo si
 tiene errores, porque debe coincidir con lo que dices.
+
+En **Probar mi voz**, pulsa **Escuchar** para oír cómo suena. En **Llamada**, el panel «Tú» indica si
+se está usando y, si no, por qué.
 
 Solo la oye la persona remota, funciona entre los 9 idiomas de NeuTTS Mini y es
 una imitación de tu timbre, no una copia exacta. Si algo falla antes de empezar a

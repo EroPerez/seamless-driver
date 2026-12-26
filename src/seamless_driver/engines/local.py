@@ -45,6 +45,7 @@ class LocalTurn:
     latency_ms: int = 0
     engines: str = ""
     warnings: list[str] = field(default_factory=list)
+    carry: str = ""  # texto reconocido que espera al siguiente fragmento
 
 
 def venv_python(env: Path) -> Path:
@@ -124,16 +125,28 @@ def engine_names(chosen: dict[str, str]) -> str:
     return " · ".join(ENGINES[layer][chosen[layer]].name for layer in LAYERS if layer in chosen)
 
 
-def clone_profile(cfg: dict[str, Any], target: str) -> dict[str, str] | None:
-    """Datos para imitar la voz del usuario, o None si no se puede en ese idioma."""
-    language = catalog.short_code(cfg["language_a"])
-    if not (cfg["voice_clone"] and cfg["voice_reference"] and cfg["voice_transcript"]):
-        return None
-    for code in (language, catalog.short_code(target)):
+def clone_problem(cfg: dict[str, Any], target: str) -> str:
+    """Por qué no se puede imitar la voz del usuario en ese idioma; vacío si se puede."""
+    if not cfg["voice_reference"]:
+        return "falta la grabación de referencia."
+    try:
+        validate_reference(cfg["voice_reference"])
+    except ValueError as exc:
+        return str(exc)
+    if not cfg["voice_transcript"]:
+        return "falta el texto exacto de la grabación."
+    for code in (catalog.short_code(cfg["language_a"]), catalog.short_code(target)):
         names = catalog.needed("tts", "neutts", code, code)
-        if not names or not present().issuperset(names):
-            return None
-    return {"path": cfg["voice_reference"], "transcript": cfg["voice_transcript"], "language": language}
+        if not names:
+            return f"NeuTTS Mini no admite {LANGUAGE_INFO[catalog.language_code(code)].name.lower()}."
+        if not present().issuperset(names):
+            return "NeuTTS Mini no está instalado; acepta sus condiciones en Hugging Face y repite la instalación."
+    return ""
+
+
+def clone_profile(cfg: dict[str, Any]) -> dict[str, str]:
+    return {"path": cfg["voice_reference"], "transcript": cfg["voice_transcript"],
+            "language": catalog.short_code(cfg["language_a"])}
 
 
 def validate_reference(filename: str) -> Path:
@@ -163,13 +176,18 @@ def status(cfg: dict[str, Any]) -> dict[str, Any]:
     if not problem:
         try:
             for side, pair in (("a", ("language_a", "language_b")), ("b", ("language_b", "language_a"))):
-                active[side] = engine_names(plan(cfg, *(cfg[key] for key in pair)))
+                chosen = plan(cfg, *(cfg[key] for key in pair))
+                if side == "a" and cfg["voice_clone"] and not clone_problem(cfg, cfg["language_b"]):
+                    chosen["tts"] = "neutts"
+                active[side] = engine_names(chosen)
         except LocalPipelineError as exc:
             problem = str(exc)
     return {
         "available": not problem,
         "message": problem,
         "active": active,
+        "voice": {"enabled": cfg["voice_clone"],
+                  "problem": clone_problem(cfg, cfg["language_b"]) if cfg["voice_clone"] else ""},
         "installed": installed_engines(),
         "languages": ready_languages(),
         "models_dir": str(models_dir()),
@@ -406,6 +424,18 @@ class LocalPipeline:
         reply = self._request({"cmd": "synthesize", "text": text, "voice": voice_for(cfg, language), **chosen}, timeout=timeout)
         return self._audio(reply), engine_names(chosen)
 
+    def voice_test(self, cfg: dict[str, Any], timeout: float = TURN_TIMEOUT) -> bytes:
+        """Traduce el texto de la grabación y lo lee con la voz del usuario."""
+        problem = clone_problem(cfg, cfg["language_b"])
+        if problem:
+            raise LocalPipelineError(f"No se puede usar tu voz: {problem}")
+        text = cfg["voice_transcript"]
+        if cfg["language_a"] != cfg["language_b"]:
+            text = self.translate(text, source_lang=cfg["language_a"], target_lang=cfg["language_b"], cfg=cfg)[0]
+        return self._audio(self._request({
+            "cmd": "synthesize", "text": text, "tts": "neutts", "target": _short(cfg["language_b"]),
+            "clone": clone_profile(cfg)}, timeout=timeout))
+
     @staticmethod
     def _audio(reply: dict[str, Any]) -> bytes:
         try:
@@ -414,15 +444,20 @@ class LocalPipeline:
             raise LocalPipelineError("El motor local devolvió audio inválido.") from exc
 
     def converse(self, audio: bytes, *, source_lang: str, target_lang: str, cfg: dict[str, Any],
-                 clone: bool = False, on_audio=None, timeout: float = TURN_TIMEOUT) -> LocalTurn:
-        """Voz a voz: reconoce, traduce y pronuncia. ``clone`` imita la voz del usuario."""
-        if not audio:
+                 clone: bool = False, on_audio=None, timeout: float = TURN_TIMEOUT,
+                 prefix: str = "", partial: bool = False, speed: float = 1.0) -> LocalTurn:
+        """Voz a voz: reconoce, traduce y pronuncia. ``clone`` imita la voz del usuario.
+
+        Con ``partial`` la frase continúa en otro fragmento: solo se traduce lo que
+        ya está completo y el resto vuelve en ``carry``, para pasarlo como ``prefix``.
+        """
+        if not audio and not prefix:
             raise LocalPipelineError("El audio está vacío.")
         chosen = plan(cfg, source_lang, target_lang)
         request = {
             "cmd": "converse", "audio_base64": base64.b64encode(audio).decode("ascii"),
             "vocabulary": cfg["vocabulary"], "voice": voice_for(cfg, target_lang),
-            "stream": on_audio is not None, **chosen,
+            "stream": on_audio is not None, "prefix": prefix, "partial": partial, "speed": speed, **chosen,
         }
         emitted = False
 
@@ -432,7 +467,13 @@ class LocalPipeline:
             on_audio(chunk)
 
         warnings: list[str] = []
-        profile = clone_profile(cfg, target_lang) if clone else None
+        profile = None
+        if clone and cfg["voice_clone"]:
+            problem = clone_problem(cfg, target_lang)
+            if problem:
+                warnings.append(f"No se usó tu voz: {problem}")
+            else:
+                profile = clone_profile(cfg)
         send = {"timeout": timeout, "on_audio": emit if on_audio is not None else None}
         started = time.monotonic()
         try:
@@ -449,7 +490,7 @@ class LocalPipeline:
             chosen = plan(cfg, source_lang, target_lang)
             reply = self._request(request, **send)
         speech = self._audio(reply)
-        if not speech and not emitted:
+        if not speech and not emitted and reply.get("translated_text"):
             raise LocalPipelineError("El motor local devolvió audio vacío.")
         return LocalTurn(
             audio=speech,
@@ -458,6 +499,7 @@ class LocalPipeline:
             latency_ms=round((time.monotonic() - started) * 1000),
             engines=engine_names(chosen),
             warnings=warnings,
+            carry=str(reply.get("carry") or ""),
         )
 
 
