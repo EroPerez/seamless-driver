@@ -553,8 +553,8 @@ class LocalWorker:
                 if not text:
                     return result
             result["source_text"] = text
-            if not text and command == "converse":
-                raise WorkerError("No se reconoció ninguna palabra.")
+            if not text and command == "converse":  # un ruido: no es un fallo del motor
+                return {**result, "audio_base64": ""}
         if command in ("translate", "converse"):
             if source != target:
                 text = self.models.translate(text, source, target, mt)
