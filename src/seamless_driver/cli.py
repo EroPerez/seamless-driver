@@ -2,6 +2,7 @@
 """Traducción local desde la línea de comandos.
 
     python3 src/seamless_driver/cli.py translate "Hola" --from spa --to eng
+    python3 src/seamless_driver/cli.py clone "Hola a todos" --reference mi-voz.wav --lang spa -o clon.wav
     python3 src/seamless_driver/cli.py speech entrada.wav --from spa --to eng -o salida.wav
 """
 
@@ -19,7 +20,7 @@ import sys
 from pathlib import Path
 
 from seamless_driver.core.config import ConfigStore
-from seamless_driver.engines import local
+from seamless_driver.engines import local, openvoice
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -35,12 +36,17 @@ def main(argv: list[str] | None = None) -> int:
     speak = commands.add_parser("speak", help="pasar un texto a voz")
     speak.add_argument("text")
     speak.add_argument("--lang", default="spa")
+    clone = commands.add_parser("clone", help="leer un texto imitando una voz, con OpenVoice")
+    clone.add_argument("text")
+    clone.add_argument("--reference", default="", help="WAV o MP3 con la voz (por defecto, la de Ajustes)")
+    clone.add_argument("--lang", default="spa")
+    clone.add_argument("--speed", type=float, default=1.0)
     speech = commands.add_parser("speech", help="traducir voz a voz")
     speech.add_argument("audio", type=Path)
     for command in (translate, speech):
         command.add_argument("--from", dest="source", default="spa")
         command.add_argument("--to", dest="target", default="eng")
-    for command in (speak, speech):
+    for command in (speak, clone, speech):
         command.add_argument("-o", "--output", type=Path, default=Path("voz.wav"))
     settings = commands.add_parser("config", help="ver o cambiar los ajustes")
     settings.add_argument("pairs", nargs="*", metavar="CLAVE=VALOR")
@@ -66,6 +72,10 @@ def main(argv: list[str] | None = None) -> int:
             print(engine.transcribe(args.audio.read_bytes(), language=args.lang, cfg=cfg))
         elif args.command == "speak":
             args.output.write_bytes(engine.synthesize(args.text, language=args.lang, cfg=cfg)[0])
+        elif args.command == "clone":
+            args.output.write_bytes(openvoice.clone(
+                args.text, cfg=cfg, voices=store.path.parent / "voices", target=args.lang,
+                reference=args.reference, speed=args.speed))
         elif args.command == "speech":
             turn = engine.converse(args.audio.read_bytes(), source_lang=args.source, target_lang=args.target, cfg=cfg)
             args.output.write_bytes(turn.audio)

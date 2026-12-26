@@ -1872,5 +1872,353 @@
     "size": 3861164
    }
   ]
+ },
+ "openvoice": {
+  "files": [
+   {
+    "path": "openvoice/checkpoints_v2/converter/config.json",
+    "url": "https://huggingface.co/myshell-ai/OpenVoiceV2/resolve/f36e7edfe1684461a8343844af60babc2efbb727/converter/config.json",
+    "sha256": "9dfff60350b8c63f2c664efd92a61b2516efb22671466960f0e5dfebd881fa47",
+    "size": 838
+   },
+   {
+    "path": "openvoice/checkpoints_v2/converter/checkpoint.pth",
+    "url": "https://huggingface.co/myshell-ai/OpenVoiceV2/resolve/f36e7edfe1684461a8343844af60babc2efbb727/converter/checkpoint.pth",
+    "sha256": "9652c27e92b6b2a91632590ac9962ef7ae2b712e5c5b7f4c34ec55ee2b37ab9e",
+    "size": 131320490
+   },
+   {
+    "path": "openvoice/bert/dccuchile/bert-base-spanish-wwm-uncased/config.json",
+    "url": "https://huggingface.co/dccuchile/bert-base-spanish-wwm-uncased/resolve/d1c9c4565c9d6731e57ed7f027b802697bad861e/config.json",
+    "sha256": "ee7d29a157d70dd6736e8dfadff7e32544566c701e95565a8849c1e65218e86f",
+    "size": 650
+   },
+   {
+    "path": "openvoice/bert/dccuchile/bert-base-spanish-wwm-uncased/tokenizer.json",
+    "url": "https://huggingface.co/dccuchile/bert-base-spanish-wwm-uncased/resolve/d1c9c4565c9d6731e57ed7f027b802697bad861e/tokenizer.json",
+    "sha256": "ff36242d47f9721d0279969b0337693ffa891ee264bc1fc67af70caee9a1f619",
+    "size": 486125
+   },
+   {
+    "path": "openvoice/bert/dccuchile/bert-base-spanish-wwm-uncased/tokenizer_config.json",
+    "url": "https://huggingface.co/dccuchile/bert-base-spanish-wwm-uncased/resolve/d1c9c4565c9d6731e57ed7f027b802697bad861e/tokenizer_config.json",
+    "sha256": "bb31376a755297ba6ac0d2a802d89e9aa92bf4fa2c41dfe745244e643d62d84a",
+    "size": 310
+   },
+   {
+    "path": "openvoice/bert/dccuchile/bert-base-spanish-wwm-uncased/special_tokens_map.json",
+    "url": "https://huggingface.co/dccuchile/bert-base-spanish-wwm-uncased/resolve/d1c9c4565c9d6731e57ed7f027b802697bad861e/special_tokens_map.json",
+    "sha256": "bd6ed009009f8264d0ef87d5b50798cb57c5219a0bbb7c8973372855241aa05f",
+    "size": 134
+   },
+   {
+    "path": "openvoice/bert/dccuchile/bert-base-spanish-wwm-uncased/vocab.txt",
+    "url": "https://huggingface.co/dccuchile/bert-base-spanish-wwm-uncased/resolve/d1c9c4565c9d6731e57ed7f027b802697bad861e/vocab.txt",
+    "sha256": "a7e3f713aafb7d9dbd789a0f0bc30a457e622d963294e40b391b4d83ca4508b5",
+    "size": 247723
+   },
+   {
+    "path": "openvoice/bert/bert-base-uncased/config.json",
+    "url": "https://huggingface.co/google-bert/bert-base-uncased/resolve/86b5e0934494bd15c9632b12f734a8a67f723594/config.json",
+    "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20",
+    "size": 570
+   },
+   {
+    "path": "openvoice/bert/bert-base-uncased/tokenizer.json",
+    "url": "https://huggingface.co/google-bert/bert-base-uncased/resolve/86b5e0934494bd15c9632b12f734a8a67f723594/tokenizer.json",
+    "sha256": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98",
+    "size": 466062
+   },
+   {
+    "path": "openvoice/bert/bert-base-uncased/tokenizer_config.json",
+    "url": "https://huggingface.co/google-bert/bert-base-uncased/resolve/86b5e0934494bd15c9632b12f734a8a67f723594/tokenizer_config.json",
+    "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10",
+    "size": 48
+   },
+   {
+    "path": "openvoice/bert/bert-base-uncased/vocab.txt",
+    "url": "https://huggingface.co/google-bert/bert-base-uncased/resolve/86b5e0934494bd15c9632b12f734a8a67f723594/vocab.txt",
+    "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3",
+    "size": 231508
+   },
+   {
+    "path": "openvoice/bert/dbmdz/bert-base-french-europeana-cased/config.json",
+    "url": "https://huggingface.co/dbmdz/bert-base-french-europeana-cased/resolve/b895c3cf291f7bf4c15639078a6bee0b3e272c5b/config.json",
+    "sha256": "0da603d6d30507b56d7ff92010bf68b95b9c6330be707c578c18bffc9baaced0",
+    "size": 420
+   },
+   {
+    "path": "openvoice/bert/dbmdz/bert-base-french-europeana-cased/tokenizer_config.json",
+    "url": "https://huggingface.co/dbmdz/bert-base-french-europeana-cased/resolve/b895c3cf291f7bf4c15639078a6bee0b3e272c5b/tokenizer_config.json",
+    "sha256": "25f2b98fcd4c39add7f30fa8e129c9d7d1fc2d27a37d615ae6452a47dca10378",
+    "size": 83
+   },
+   {
+    "path": "openvoice/bert/dbmdz/bert-base-french-europeana-cased/vocab.txt",
+    "url": "https://huggingface.co/dbmdz/bert-base-french-europeana-cased/resolve/b895c3cf291f7bf4c15639078a6bee0b3e272c5b/vocab.txt",
+    "sha256": "2012518b30b8c3534aaa98b1c39f988158b925633b0039d7f273ca96017b77ad",
+    "size": 227141
+   },
+   {
+    "path": "openvoice/bert/bert-base-multilingual-uncased/config.json",
+    "url": "https://huggingface.co/google-bert/bert-base-multilingual-uncased/resolve/7cbf9a625e29989f6b9c6c2fa68234c304f7e38f/config.json",
+    "sha256": "fba5d4b0a351a43f6ccb7a6587301fd9f6876ca36aae62af762af67c8f18db1c",
+    "size": 625
+   },
+   {
+    "path": "openvoice/bert/bert-base-multilingual-uncased/tokenizer.json",
+    "url": "https://huggingface.co/google-bert/bert-base-multilingual-uncased/resolve/7cbf9a625e29989f6b9c6c2fa68234c304f7e38f/tokenizer.json",
+    "sha256": "41a9e8ccfd02a7bf5bb8426ed22eec3a5bd81d85d7c10ef4a5cbdbfa21faa21b",
+    "size": 1715180
+   },
+   {
+    "path": "openvoice/bert/bert-base-multilingual-uncased/tokenizer_config.json",
+    "url": "https://huggingface.co/google-bert/bert-base-multilingual-uncased/resolve/7cbf9a625e29989f6b9c6c2fa68234c304f7e38f/tokenizer_config.json",
+    "sha256": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10",
+    "size": 48
+   },
+   {
+    "path": "openvoice/bert/bert-base-multilingual-uncased/vocab.txt",
+    "url": "https://huggingface.co/google-bert/bert-base-multilingual-uncased/resolve/7cbf9a625e29989f6b9c6c2fa68234c304f7e38f/vocab.txt",
+    "sha256": "87b44292b452f6c05afa49b2e488e7eedf79ea4f4c39db6f2f4b37764228ef3f",
+    "size": 871891
+   },
+   {
+    "path": "openvoice/bert/tohoku-nlp/bert-base-japanese-v3/config.json",
+    "url": "https://huggingface.co/tohoku-nlp/bert-base-japanese-v3/resolve/65243d6e5629b969c77309f217bd7b1a79d43c7e/config.json",
+    "sha256": "2a86800f7f45c980d14cbb0f22a71e4f42642fad8c4b2b658fb98b65dfa9e527",
+    "size": 472
+   },
+   {
+    "path": "openvoice/bert/tohoku-nlp/bert-base-japanese-v3/tokenizer_config.json",
+    "url": "https://huggingface.co/tohoku-nlp/bert-base-japanese-v3/resolve/65243d6e5629b969c77309f217bd7b1a79d43c7e/tokenizer_config.json",
+    "sha256": "d40f1e84b9a179a96b5e143ac54151158bb8c703b5134da4ea98a3faf4643ce8",
+    "size": 251
+   },
+   {
+    "path": "openvoice/bert/tohoku-nlp/bert-base-japanese-v3/vocab.txt",
+    "url": "https://huggingface.co/tohoku-nlp/bert-base-japanese-v3/resolve/65243d6e5629b969c77309f217bd7b1a79d43c7e/vocab.txt",
+    "sha256": "5e9a696b0191b833cfdf8eefada01f41f23ccbd7e7746946864260b1cdd0a784",
+    "size": 231026
+   },
+   {
+    "path": "openvoice/bert/kykim/bert-kor-base/config.json",
+    "url": "https://huggingface.co/kykim/bert-kor-base/resolve/1779cc0982ada0216dd6de0dd4e86fb78201926d/config.json",
+    "sha256": "c37ae92c39e3600e7c9645148e406286d44c9863cb8a237196ac6ad35bc47749",
+    "size": 725
+   },
+   {
+    "path": "openvoice/bert/kykim/bert-kor-base/tokenizer_config.json",
+    "url": "https://huggingface.co/kykim/bert-kor-base/resolve/1779cc0982ada0216dd6de0dd4e86fb78201926d/tokenizer_config.json",
+    "sha256": "cac5808f517ce8a9706e7e18f29a45bc819a316c4f3222294a2a7db49490cf1b",
+    "size": 80
+   },
+   {
+    "path": "openvoice/bert/kykim/bert-kor-base/vocab.txt",
+    "url": "https://huggingface.co/kykim/bert-kor-base/resolve/1779cc0982ada0216dd6de0dd4e86fb78201926d/vocab.txt",
+    "sha256": "25a329a892130c73f7dffd6aafa0382d713f93633ef320e49ea54a449096a089",
+    "size": 344259
+   },
+   {
+    "path": "openvoice/torch/hub/snakers4_silero-vad_master/LICENSE",
+    "url": "https://raw.githubusercontent.com/snakers4/silero-vad/fba061dc5559f696e62171e9a0741782b0fdc23c/LICENSE",
+    "sha256": "2e63e9a38b6e8fc0c7bc37ce174caca1862870856c6daf5697cfb785e925520b",
+    "size": 1075
+   },
+   {
+    "path": "openvoice/torch/hub/snakers4_silero-vad_master/hubconf.py",
+    "url": "https://raw.githubusercontent.com/snakers4/silero-vad/fba061dc5559f696e62171e9a0741782b0fdc23c/hubconf.py",
+    "sha256": "943f7d7147553d66adc01e95e1134c6b20f605665c04f693b5c826cb0aa34cbb",
+    "size": 1992
+   },
+   {
+    "path": "openvoice/torch/hub/snakers4_silero-vad_master/src/silero_vad/__init__.py",
+    "url": "https://raw.githubusercontent.com/snakers4/silero-vad/fba061dc5559f696e62171e9a0741782b0fdc23c/src/silero_vad/__init__.py",
+    "sha256": "465b19fe1d48bc17e547df723d3278684b63882ba8ec75f988822b5dbfec925b",
+    "size": 436
+   },
+   {
+    "path": "openvoice/torch/hub/snakers4_silero-vad_master/src/silero_vad/model.py",
+    "url": "https://raw.githubusercontent.com/snakers4/silero-vad/fba061dc5559f696e62171e9a0741782b0fdc23c/src/silero_vad/model.py",
+    "sha256": "9f332779f7609e70ff1e0bbeadb087ff24baa61d2ffa844266f3c9150a3ccd3d",
+    "size": 1147
+   },
+   {
+    "path": "openvoice/torch/hub/snakers4_silero-vad_master/src/silero_vad/utils_vad.py",
+    "url": "https://raw.githubusercontent.com/snakers4/silero-vad/fba061dc5559f696e62171e9a0741782b0fdc23c/src/silero_vad/utils_vad.py",
+    "sha256": "18bc1a82449ad874639dff87a53b06ddd03c704a0d72cb42eebdedc48e060ad2",
+    "size": 24192
+   },
+   {
+    "path": "openvoice/torch/hub/snakers4_silero-vad_master/src/silero_vad/data/__init__.py",
+    "url": "https://raw.githubusercontent.com/snakers4/silero-vad/fba061dc5559f696e62171e9a0741782b0fdc23c/src/silero_vad/data/__init__.py",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "size": 0
+   },
+   {
+    "path": "openvoice/torch/hub/snakers4_silero-vad_master/src/silero_vad/data/silero_vad.onnx",
+    "url": "https://raw.githubusercontent.com/snakers4/silero-vad/fba061dc5559f696e62171e9a0741782b0fdc23c/src/silero_vad/data/silero_vad.onnx",
+    "sha256": "597d30b3ec076608d059477bb14cfeffdf951bf5cae370d38f65d33bbfe82004",
+    "size": 2327524
+   },
+   {
+    "path": "openvoice/nltk/corpora/cmudict.zip",
+    "url": "https://raw.githubusercontent.com/nltk/nltk_data/550b6625bcef1f2abff2ff770a5a0d272c9c6b2a/packages/corpora/cmudict.zip",
+    "sha256": "d07cca47fd72ad32ea9d8ad1219f85301eeaf4568f8b6b73747506a71fb5afd6",
+    "size": 896069
+   },
+   {
+    "path": "openvoice/nltk/taggers/averaged_perceptron_tagger.zip",
+    "url": "https://raw.githubusercontent.com/nltk/nltk_data/550b6625bcef1f2abff2ff770a5a0d272c9c6b2a/packages/taggers/averaged_perceptron_tagger.zip",
+    "sha256": "e1f13cf2532daadfd6f3bc481a49859f0b8ea6432ccdcd83e6a49a5f19008de9",
+    "size": 2526731
+   },
+   {
+    "path": "openvoice/nltk/taggers/averaged_perceptron_tagger_eng.zip",
+    "url": "https://raw.githubusercontent.com/nltk/nltk_data/550b6625bcef1f2abff2ff770a5a0d272c9c6b2a/packages/taggers/averaged_perceptron_tagger_eng.zip",
+    "sha256": "6025f530624335c67d6547d44757b357b4e79bae030a0383e9887a92c1718f0b",
+    "size": 1539115
+   }
+  ]
+ },
+ "openvoice/es": {
+  "files": [
+   {
+    "path": "openvoice/checkpoints_v2/base_speakers/ses/es.pth",
+    "url": "https://huggingface.co/myshell-ai/OpenVoiceV2/resolve/f36e7edfe1684461a8343844af60babc2efbb727/base_speakers/ses/es.pth",
+    "sha256": "b8cece8853fb75b9f5217a1f5cda9807bac92a3e4c4547fc651e404d05deff63",
+    "size": 1692
+   },
+   {
+    "path": "openvoice/melo/es/config.json",
+    "url": "https://huggingface.co/myshell-ai/MeloTTS-Spanish/resolve/dbb5496df39d11a66c1d5f5a9ca357c3c9fb95fb/config.json",
+    "sha256": "54488d922a2983f4d6a7f57158cc5f2714ea117994e1b22147a8579791554221",
+    "size": 3431
+   },
+   {
+    "path": "openvoice/melo/es/checkpoint.pth",
+    "url": "https://huggingface.co/myshell-ai/MeloTTS-Spanish/resolve/dbb5496df39d11a66c1d5f5a9ca357c3c9fb95fb/checkpoint.pth",
+    "sha256": "9077a7e7e5fd8e42f3f922641c401f1936971c08465a3e7ccb19d57a659e72ae",
+    "size": 207860748
+   },
+   {
+    "path": "openvoice/bert/dccuchile/bert-base-spanish-wwm-uncased/pytorch_model.bin",
+    "url": "https://huggingface.co/dccuchile/bert-base-spanish-wwm-uncased/resolve/d1c9c4565c9d6731e57ed7f027b802697bad861e/pytorch_model.bin",
+    "sha256": "5480283d2ac26ac36df538fa5c12412b89ff176db693d00e71735200d9e0e99b",
+    "size": 439621341
+   }
+  ]
+ },
+ "openvoice/en": {
+  "files": [
+   {
+    "path": "openvoice/checkpoints_v2/base_speakers/ses/en-newest.pth",
+    "url": "https://huggingface.co/myshell-ai/OpenVoiceV2/resolve/f36e7edfe1684461a8343844af60babc2efbb727/base_speakers/ses/en-newest.pth",
+    "sha256": "6a3798229b1114f0e9cc137b33211809def7dda5a8a9398d5a112c0b42699177",
+    "size": 1692
+   },
+   {
+    "path": "openvoice/melo/en/config.json",
+    "url": "https://huggingface.co/myshell-ai/MeloTTS-English-v3/resolve/f7c4a35392c0e9be24a755f1edb4c3f63040f759/config.json",
+    "sha256": "66db2f9d3fba6e94e7f430668188130129c0428a5a1646bcd8bd453a966e778a",
+    "size": 3409
+   },
+   {
+    "path": "openvoice/melo/en/checkpoint.pth",
+    "url": "https://huggingface.co/myshell-ai/MeloTTS-English-v3/resolve/f7c4a35392c0e9be24a755f1edb4c3f63040f759/checkpoint.pth",
+    "sha256": "959433dc1c6df618922560b4b7bc8c7af0a4b7ceaea267480c5d9ae8a3cfe536",
+    "size": 207602918
+   },
+   {
+    "path": "openvoice/bert/bert-base-uncased/model.safetensors",
+    "url": "https://huggingface.co/google-bert/bert-base-uncased/resolve/86b5e0934494bd15c9632b12f734a8a67f723594/model.safetensors",
+    "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3",
+    "size": 440449768
+   }
+  ]
+ },
+ "openvoice/fr": {
+  "files": [
+   {
+    "path": "openvoice/checkpoints_v2/base_speakers/ses/fr.pth",
+    "url": "https://huggingface.co/myshell-ai/OpenVoiceV2/resolve/f36e7edfe1684461a8343844af60babc2efbb727/base_speakers/ses/fr.pth",
+    "sha256": "8a01f6d30a73efa368c288a542a522a2bcdd4e2ec5589d8646b307cf8e2ad9ae",
+    "size": 1692
+   },
+   {
+    "path": "openvoice/melo/fr/config.json",
+    "url": "https://huggingface.co/myshell-ai/MeloTTS-French/resolve/1e9bf590262392d8bffb679b0a3b0c16b0f9fdaf/config.json",
+    "sha256": "361e84109451acb2f0331c2c9f3c5437e9a502380bbf8741b02545e41b062139",
+    "size": 3405
+   },
+   {
+    "path": "openvoice/melo/fr/checkpoint.pth",
+    "url": "https://huggingface.co/myshell-ai/MeloTTS-French/resolve/1e9bf590262392d8bffb679b0a3b0c16b0f9fdaf/checkpoint.pth",
+    "sha256": "fdf967d514f91582e451c482cab655e5d736821c3ba87ede8bb0625709642b29",
+    "size": 207860748
+   },
+   {
+    "path": "openvoice/bert/dbmdz/bert-base-french-europeana-cased/pytorch_model.bin",
+    "url": "https://huggingface.co/dbmdz/bert-base-french-europeana-cased/resolve/b895c3cf291f7bf4c15639078a6bee0b3e272c5b/pytorch_model.bin",
+    "sha256": "ff5df6abf065e94b474d58176a72f89a977320ddd06448a258797e74a4257a89",
+    "size": 445018784
+   }
+  ]
+ },
+ "openvoice/zh": {
+  "files": [
+   {
+    "path": "openvoice/checkpoints_v2/base_speakers/ses/zh.pth",
+    "url": "https://huggingface.co/myshell-ai/OpenVoiceV2/resolve/f36e7edfe1684461a8343844af60babc2efbb727/base_speakers/ses/zh.pth",
+    "sha256": "2b353de562700c13faacf096ecfc0adcafd26e6704a9feef572be1279714e031",
+    "size": 1692
+   },
+   {
+    "path": "openvoice/melo/zh/config.json",
+    "url": "https://huggingface.co/myshell-ai/MeloTTS-Chinese/resolve/af5d207a364ea4208c6f589c89f57f88414bdd16/config.json",
+    "sha256": "d58b5acdab89ad2bbd65325affab309ae3cb964834b02f9a60587474e81c8bb9",
+    "size": 2296
+   },
+   {
+    "path": "openvoice/melo/zh/checkpoint.pth",
+    "url": "https://huggingface.co/myshell-ai/MeloTTS-Chinese/resolve/af5d207a364ea4208c6f589c89f57f88414bdd16/checkpoint.pth",
+    "sha256": "a74e9eadffff065c75eb6dfa040efa72cad23e72cfea70d39190bc174fb97093",
+    "size": 207770124
+   },
+   {
+    "path": "openvoice/bert/bert-base-multilingual-uncased/model.safetensors",
+    "url": "https://huggingface.co/google-bert/bert-base-multilingual-uncased/resolve/7cbf9a625e29989f6b9c6c2fa68234c304f7e38f/model.safetensors",
+    "sha256": "b33adb2b700b7029a64a4a14ddec6bda8555d2ca879e80a75789fd9542a6290e",
+    "size": 672247920
+   }
+  ]
+ },
+ "openvoice/ja": {
+  "files": [
+   {
+    "path": "openvoice/checkpoints_v2/base_speakers/ses/jp.pth",
+    "url": "https://huggingface.co/myshell-ai/OpenVoiceV2/resolve/f36e7edfe1684461a8343844af60babc2efbb727/base_speakers/ses/jp.pth",
+    "sha256": "7b645ff428de4a57a22122318968f1e6127ac81fda2e2aa66062deccd3864416",
+    "size": 1692
+   },
+   {
+    "path": "openvoice/melo/ja/config.json",
+    "url": "https://huggingface.co/myshell-ai/MeloTTS-Japanese/resolve/367f8795464b531b4e97c1515bddfc1243e60891/config.json",
+    "sha256": "207def0d31bf7623e20f4a5e690f217747661bf495319c0139303122b6debcc3",
+    "size": 3431
+   },
+   {
+    "path": "openvoice/melo/ja/checkpoint.pth",
+    "url": "https://huggingface.co/myshell-ai/MeloTTS-Japanese/resolve/367f8795464b531b4e97c1515bddfc1243e60891/checkpoint.pth",
+    "sha256": "96ae783e6ec0177aa810e2a645aec5d136a6f4992fdea26ee92b7b04d9688ad0",
+    "size": 207860748
+   },
+   {
+    "path": "openvoice/bert/tohoku-nlp/bert-base-japanese-v3/pytorch_model.bin",
+    "url": "https://huggingface.co/tohoku-nlp/bert-base-japanese-v3/resolve/65243d6e5629b969c77309f217bd7b1a79d43c7e/pytorch_model.bin",
+    "sha256": "e172862e0674054d65e0ba40d67df2a4687982f589db44aa27091c386e5450a4",
+    "size": 447406217
+   }
+  ]
  }
 }

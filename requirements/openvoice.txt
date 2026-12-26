@@ -1,0 +1,42 @@
+# Entorno de la clonación de voz con OpenVoice V2 y MeloTTS (opcional).
+# Se instala en venv-openvoice, aparte de local.txt: sus versiones chocan.
+# OpenVoice y MeloTTS se instalan después, desde openvoice-source.txt.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.9.1+cpu ; sys_platform != "darwin"
+torchaudio==2.9.1+cpu ; sys_platform != "darwin"
+torch==2.9.1 ; sys_platform == "darwin"
+torchaudio==2.9.1 ; sys_platform == "darwin"
+# transformers 4.57 consulta Internet al cargar un modelo local.
+transformers==4.53.3
+numpy==2.4.6
+librosa==0.11.0
+soundfile==0.14.0
+pydub==0.25.1
+# pydub usa audioop, que Python 3.13 ya no incluye.
+audioop-lts==0.2.2 ; python_version >= "3.13"
+# Las importa se_extractor para buscar la voz en la grabación.
+faster-whisper==1.2.1
+whisper-timestamped==1.15.9
+onnxruntime==1.32.0
+# Texto a fonemas de MeloTTS: importa todos los idiomas, se usen o no.
+txtsplit==1.0.0
+cached_path==1.8.10
+unidecode==1.4.0
+eng_to_ipa==0.0.2
+inflect==7.5.0
+num2words==0.5.14
+pypinyin==0.50.0
+cn2an==0.5.22
+jieba==0.42.1
+langid==1.1.6
+anyascii==0.3.2
+jamo==0.4.1
+g2p_en==2.1.0
+g2pkk==0.1.2
+gruut[de,es,fr]==2.4.0
+pykakasi==2.3.0
+fugashi==1.5.2
+mecab-python3==1.0.12
+unidic-lite==1.0.8
+tqdm==4.67.1
+loguru==0.7.3

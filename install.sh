@@ -5,6 +5,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 NO_SYSTEMD=0
 SKIP_MODELS=0
+WITH_OPENVOICE=0
 LANGUAGES=spa,eng
 ENGINES=""
 DAEMON_PORT="${SEAMLESS_DRIVER_DAEMON_PORT:-8766}"
@@ -13,7 +14,7 @@ MODELS_SOURCE="${SEAMLESS_DRIVER_MODELS_SOURCE:-}"
 uso() {
   cat <<'EOF'
 Uso: ./install.sh [--languages LISTA] [--engines LISTA] [--no-systemd]
-                    [--skip-models] [--models-source DIR]
+                    [--skip-models] [--models-source DIR] [--with-openvoice]
 
 Instala la app de escritorio Seamless Driver, el servicio local y los
 lanzadores en el directorio del usuario actual. No necesita root.
@@ -28,6 +29,8 @@ Opciones:
   --no-systemd          No instala ni arranca el servicio de usuario de systemd
                         (útil en contenedores o pruebas aisladas).
   --skip-models         Actualiza solo la app: no toca el entorno ni los modelos.
+  --with-openvoice      Instala también la clonación de voz con OpenVoice V2
+                        (unos 3,5 GB más con español e inglés).
   --models-source DIR   Copia los modelos desde un directorio local ya
                         verificado en vez de descargarlos de Internet.
                         También se puede usar SEAMLESS_DRIVER_MODELS_SOURCE=DIR.
@@ -39,6 +42,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --no-systemd) NO_SYSTEMD=1 ;;
     --skip-models) SKIP_MODELS=1 ;;
+    --with-openvoice) WITH_OPENVOICE=1 ;;
     --languages=*) LANGUAGES="${1#*=}" ;;
     --engines=*) ENGINES="${1#*=}" ;;
     --languages|--engines)
@@ -169,6 +173,13 @@ install_local_runtime() {
     echo "Aviso: no se pudieron instalar los modelos; repite ./install.sh para continuar." >&2
     return 1
   fi
+  if [[ "$WITH_OPENVOICE" -eq 1 ]]; then
+    local openvoice_args=(--dest "$APP_DIR/models" --languages "$LANGUAGES")
+    [[ -z "$MODELS_SOURCE" ]] || openvoice_args+=(--source "$MODELS_SOURCE")
+    if ! "$venv/bin/python" "$APP_DIR/src/seamless_driver/installers/openvoice.py" "${openvoice_args[@]}"; then
+      echo "Aviso: no se pudo instalar OpenVoice; el resto funciona sin él." >&2
+    fi
+  fi
   echo "Motores locales listos: la app ya funciona sin conexión."
 }
 
@@ -215,7 +226,7 @@ install -d "$APP_DIR/requirements" "$APP_DIR/assets" "$BIN_DIR" "$ICON_DIR" "$AP
 while IFS= read -r -d '' file; do
   install -D -m 0644 "$SCRIPT_DIR/$file" "$APP_DIR/$file"
 done < <(cd "$SCRIPT_DIR" && find src -type f ! -path '*/__pycache__/*' -print0)
-install -m 0644 "$SCRIPT_DIR/requirements/local.txt" "$APP_DIR/requirements/"
+install -m 0644 "$SCRIPT_DIR/requirements/"{local,openvoice,openvoice-source}.txt "$APP_DIR/requirements/"
 install -m 0644 "$SCRIPT_DIR/assets/io.github.seamlessdriver.App.svg" "$SCRIPT_DIR/assets/seamless-driver.ico" "$APP_DIR/assets/"
 install -m 0644 "$SCRIPT_DIR/README.md" "$APP_DIR/README.md"
 install -m 0644 "$SCRIPT_DIR/assets/io.github.seamlessdriver.App.svg" "$ICON_FILE"
