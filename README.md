@@ -18,6 +18,22 @@ usa al instalar, para descargar los programas y los modelos.
 - Funciona con Zoom, Google Meet, Discord, navegadores y cualquier app que
   permita elegir micrófono y altavoz del sistema.
 
+## Qué puedes hacer
+
+| Capacidad | Para qué sirve | Dónde se activa | De serie |
+|---|---|---|---|
+| [Traducción por fragmentos](#streaming-en-el-puente-de-escritorio) | traduce en cada pausa, sin esperar a que acabe la intervención | Ajustes → Puente de audio y detección de voz | sí |
+| [Modo simultáneo](#modo-simultáneo) | traduce mientras se habla, con subtítulos en vivo de lo que va oyendo | Ajustes → Puente de audio y detección de voz | no |
+| [Mejorar lo que digo](#mejorar-lo-que-dices) | con el mismo idioma en los dos lados, corrige y reformula tus frases | Ajustes → Idiomas y voces | no |
+| [Usar tu voz](#usar-tu-voz) | la otra persona oye la traducción con una imitación de tu voz (NeuTTS Mini) | Ajustes → Idiomas y voces | no |
+| [Clonar una voz con OpenVoice](#clonar-una-voz-con-openvoice) | lee cualquier texto con tu voz, fuera de las llamadas | Menú ☰ → Archivos y voz | instalación aparte |
+| [Hex](#usar-los-modelos-de-hex) | reconoce la voz con los modelos que ya tengas en esa app | Ajustes → Motores | no |
+| [Apagar el micrófono](#apagar-el-micrófono) | deja de captar tu voz sin cortar la llamada | botón en Llamada | — |
+| [Ajustes óptimos con un agente (MCP)](#pedir-a-un-agente-los-ajustes-óptimos-mcp) | un agente mide tu equipo y propone la mejor configuración | terminal, en tu cliente MCP | se conecta aparte |
+
+El modo simultáneo necesita Parakeet: con Hex elegido, lo usa en su lugar; con Whisper, se
+traduce por fragmentos. «Mejorar lo que digo» solo actúa si no hay que traducir.
+
 ## Motores
 
 Se eligen en **Ajustes → Motores**:
@@ -305,8 +321,8 @@ comportamiento habitual del gestor de ventanas.
 
 ## Interfaz
 
-- **Llamada**: estado del servicio y de los motores, botón para iniciar o detener el
-  puente, guía de dispositivos virtuales, medidores de nivel y estado de los
+- **Llamada**: estado del servicio y de los motores, botones para iniciar o detener el
+  puente y para apagar tu micrófono, guía de dispositivos virtuales, medidores de nivel y estado de los
   lados A (tú) y B (persona remota), latencia de cada lado e historial de
   turnos.
 - **Subtítulos**: vista grande de la última frase original y traducida, y
@@ -315,9 +331,10 @@ comportamiento habitual del gestor de ventanas.
 - **Sistema**: información del servicio local, estado de los dispositivos
   virtuales de PipeWire, motores e idiomas instalados y lista de
   micrófonos y salidas físicas detectados.
-- **Menú ☰**: conversación en este equipo, traducir texto y archivos y voz
-  (`desktop/tools.py`).
-- **Ajustes**: motores, vocabulario, idiomas y voces, dispositivos físicos, parámetros VAD y subtítulos. Los
+- **Menú ☰**: conversación en este equipo, traducir texto, y archivos y voz, donde también
+  se lee un texto con tu voz mediante OpenVoice (`desktop/tools.py`).
+- **Ajustes**: motores y modelo de Hex, vocabulario, idiomas y voces, mejora de tus frases,
+  grabación de referencia, dispositivos físicos, modo simultáneo, parámetros VAD y subtítulos. Los
   cambios se guardan automáticamente; los de dispositivos y VAD se aplican al
   reiniciar el puente.
 
