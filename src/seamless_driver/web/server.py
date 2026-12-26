@@ -157,6 +157,7 @@ class SeamlessHandler(BaseHTTPRequestHandler):
                     "engines": {layer: [{"id": key, "name": engine.name, "about": engine.about}
                                         for key, engine in options.items()] for layer, options in ENGINES.items()},
                     "voices": NEUTTS_VOICES,
+                    "openvoice": openvoice.ready_languages(self.store.get()),
                 })
             elif parsed.path == "/api/hex/models":
                 try:
