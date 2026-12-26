@@ -360,6 +360,9 @@ src/seamless_driver/
   web/         daemon.py     servicio local en 127.0.0.1:8766
                server.py     rutas HTTP de las herramientas
                static/       interfaz web
+  mcp/         server.py     servidor MCP para agentes
+               tools.py      herramientas: consultar, grabar, medir y aplicar
+               bench.py      medida de una combinación con el puente real
   desktop/     app.py        app GTK4 + libadwaita
                tools.py      conversación, texto y archivos de voz
                combo.py      fila con lista desplegable y buscador
@@ -487,6 +490,44 @@ El servicio local también se puede ejecutar a mano:
 python3 src/seamless_driver/web/daemon.py --port 8766 --config ~/.config/seamless-driver/config.json
 python3 src/seamless_driver/web/daemon.py --teardown-audio   # descarga los dispositivos virtuales
 ```
+
+## Pedir a un agente los ajustes óptimos (MCP)
+
+La app incluye un servidor [MCP](https://modelcontextprotocol.io) para que un agente, como
+Claude Code, mida tu equipo y encuentre los mejores ajustes. En Linux, con la app instalada:
+
+```sh
+claude mcp add --scope user seamless-driver -- \
+  python3 ~/.local/share/seamless-driver/src/seamless_driver/mcp/server.py
+```
+
+En Windows y macOS usa el Python de la carpeta del proyecto (`venv\Scripts\python.exe` o
+`venv/bin/python`) y la ruta completa de `src/seamless_driver/mcp/server.py`. Otros clientes
+MCP necesitan esa misma orden, por entrada y salida estándar.
+
+Después, con el puente detenido, abre el agente y escribe algo como «encuentra los ajustes óptimos de Seamless Driver;
+prefiero rapidez», o usa `/mcp__seamless-driver__optimizar` en Claude Code.
+
+| Herramienta | Qué hace |
+|---|---|
+| `get_status` | equipo, motores que se pueden usar, ajustes actuales y muestras de voz |
+| `get_call_stats` | retardos, avisos y errores de los últimos turnos de la llamada |
+| `record_sample` | graba tu micrófono mientras lees un texto, y propone un umbral de voz |
+| `measure` | prueba una combinación de ajustes sin guardarla |
+| `apply_settings` | guarda los ajustes que aceptes y devuelve los anteriores para deshacerlo |
+
+- **Qué mide:** la espera hasta la primera voz traducida, lo que tarda en acabar, los cortes,
+  el error de reconocimiento y, en Linux, el procesador y la memoria. La grabación pasa por el mismo puente
+  que una llamada, a velocidad normal: cada medida tarda unos 15 segundos, más la carga de los motores.
+- **Tu voz:** sin una muestra tuya se usa una voz sintética, muy limpia, que reconoce bien
+  cualquier motor. Graba la muestra para que el resultado valga para tu micrófono. Se guarda en
+  `~/.config/seamless-driver/tuning/`.
+- **Durante una llamada** no se puede medir ni grabar.
+- **Privacidad:** el audio no sale del equipo, y las herramientas no devuelven lo que se dijo en
+  las llamadas ni en tu muestra. El agente sí recibe los ajustes (incluido el vocabulario), las medidas y los textos de
+  la voz sintética; si usa un modelo en Internet, esos datos van a su proveedor.
+- **Lo que no puede cambiar:** idiomas, dispositivos de audio y rutas de archivos.
+- **La calidad de la traducción no se mide:** el agente la juzga leyendo el texto.
 
 ## Streaming en el puente de escritorio
 
