@@ -24,7 +24,7 @@ Opciones:
   --languages LISTA     Idiomas que se instalan, separados por comas
                         (por defecto spa,eng). Ejemplo: spa,eng,fra,deu
   --engines LISTA       Motores que se instalan (por defecto todos):
-                        parakeet,whisper-turbo,whisper-base,opus,argos,piper,neutts
+                        parakeet,whisper-turbo,whisper-base,opus,argos,piper,neutts,qwen
   --no-systemd          No instala ni arranca el servicio de usuario de systemd
                         (útil en contenedores o pruebas aisladas).
   --skip-models         Actualiza solo la app: no toca el entorno ni los modelos.

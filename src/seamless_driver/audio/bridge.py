@@ -29,6 +29,7 @@ import uuid
 import wave
 from array import array
 from collections import deque
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
@@ -56,6 +57,21 @@ CUT_PAUSE_MS = 120
 CUT_SEARCH_MS = 1500
 # Un chasquido no cuenta como hablar.
 TALK_MS = 200
+# Modo simultáneo: cada cuánto audio nuevo se relee la frase y cuánto se lee como mucho de una vez.
+LIVE_STEP_S = 0.6
+LIVE_TAKE_S = 6.0
+# Palabras por grupo de voz: pocas si hace falta sonar ya, más si aún queda audio por sonar.
+LIVE_WORDS = 3
+LIVE_WORDS_AHEAD = 7
+LIVE_AHEAD_S = 1.5
+LIVE_OPEN_S = 25.0  # una frase abierta se cierra aquí aunque no se entienda
+LIVE_QUEUE_S = 60.0  # audio sin leer que se guarda; si hay más, se pierde lo más antiguo
+LIVE_LATE_S = 8.0  # audio sin leer con el que se avisa de que el equipo no da abasto
+
+
+LIVE_LATE = "El equipo no da abasto en modo simultáneo. Prueba la traducción por fragmentos."
+LIVE_FALLBACK = ("El modo simultáneo necesita Parakeet y un idioma que admita; "
+                 "este lado se traduce por fragmentos.")
 
 
 class AudioBridgeError(RuntimeError):
@@ -215,6 +231,23 @@ class VadSegmenter:
             if self._total_ms >= self.max_utterance_ms * 1.5:
                 return self._cut(self._quietest())
         return None
+
+
+class LiveSegmenter(VadSegmenter):
+    """Entrega la voz según llega, en vez de esperar a que acabe la intervención."""
+
+    def __init__(self, *, threshold: float, silence_ms: int, min_utterance_ms: int) -> None:
+        super().__init__(threshold=threshold, silence_ms=silence_ms, min_utterance_ms=min_utterance_ms,
+                         max_utterance_ms=sys.maxsize)
+
+    def follow(self, pcm_frame: bytes, rms: float) -> tuple[bytes, bool]:
+        """Voz nueva y si la intervención terminó. Un ruido corto no entrega nada."""
+        ended = self.feed(pcm_frame, rms) is not None
+        if not self.capturing or self._voiced_ms < self.min_utterance_ms:
+            return b"", ended
+        fresh = b"".join(self._frames)
+        self._frames, self._levels = [], []
+        return fresh, ended
 
 
 class PlaybackWorker:
@@ -468,6 +501,18 @@ class StreamingPlaybackWorker(PlaybackWorker):
                 pass
 
 
+@dataclass
+class _LiveTurn:
+    """Frase abierta en modo simultáneo."""
+
+    audio: bytes = b""
+    state: dict[str, Any] | None = None
+    event_id: int | None = None
+    cfg: dict[str, Any] = field(default_factory=dict)  # ajustes con los que empezó
+    began: float = 0.0  # cuándo se empezó a decir
+    latency_ms: int | None = None  # desde entonces hasta la primera voz traducida
+
+
 class AudioBridge:
     """Motor de conversación manos libres para los dos lados de una llamada."""
 
@@ -490,6 +535,9 @@ class AudioBridge:
         self._playbacks: dict[str, PlaybackWorker] = {}
         self._job_queue: queue.Queue[tuple[str, bytes, int, dict[str, Any]] | None] = queue.Queue()
         self._remote_queue: queue.Queue = queue.Queue()
+        # Lados en modo simultáneo: (época, voz nueva, fin de la intervención, cuándo se capturó)
+        self._live: dict[str, queue.Queue] = {}
+        self._live_notice = ""
         self._events: deque[dict[str, Any]] = deque(maxlen=MAX_EVENTS)
         self._next_event_id = 1
         self._levels = {"a": 0.0, "b": 0.0}
@@ -653,7 +701,11 @@ class AudioBridge:
             self._stop_event = stop_event
             self._job_queue = queue.Queue(maxsize=MAX_PENDING_JOBS)
             self._remote_queue = queue.Queue(maxsize=MAX_PENDING_JOBS)
-            playback_class = StreamingPlaybackWorker if cfg.get("streaming", True) else PlaybackWorker
+            languages = {"a": (cfg["language_a"], cfg["language_b"]), "b": (cfg["language_b"], cfg["language_a"])}
+            self._live = {side: queue.Queue(maxsize=int(LIVE_QUEUE_S * 1000 / FRAME_MS)) for side, pair in languages.items()
+                          if cfg["simultaneous"] and local_pipeline.simultaneous_ready(cfg, *pair)}
+            self._live_notice = LIVE_FALLBACK if cfg["simultaneous"] else ""
+            playback_class = StreamingPlaybackWorker if cfg["streaming"] or self._live else PlaybackWorker
             self._work_dir.mkdir(parents=True, exist_ok=True)
             self._playbacks = {
                 "a": playback_class(
@@ -678,8 +730,10 @@ class AudioBridge:
             threads: list[threading.Thread] = []
             # Un trabajador por lado: tu voz no retrasa la del interlocutor.
             for side, jobs in (("a", self._job_queue), ("b", self._remote_queue)):
+                live = self._live.get(side)
                 threads.append(threading.Thread(
-                    target=self._worker_loop, args=(stop_event, jobs),
+                    target=self._worker_loop if live is None else self._follow_loop,
+                    args=(stop_event, jobs) if live is None else (stop_event, side, live),
                     name=f"seamless-worker-{side}", daemon=True,
                 ))
             for side, source, threshold_key in (
@@ -765,7 +819,11 @@ class AudioBridge:
         threshold: float,
         stop_event: threading.Event,
     ) -> None:
-        segmenter = VadSegmenter(
+        live = self._live.get(side)
+        segmenter = LiveSegmenter(
+            threshold=threshold, silence_ms=int(cfg["stream_silence_ms"]),
+            min_utterance_ms=int(cfg["min_utterance_ms"]),
+        ) if live is not None else VadSegmenter(
             threshold=threshold,
             silence_ms=int(cfg["stream_silence_ms"] if cfg.get("streaming", True) else cfg["silence_ms"]),
             min_utterance_ms=int(cfg["min_utterance_ms"]),
@@ -806,7 +864,13 @@ class AudioBridge:
                         else:
                             self._levels[side] = previous * 0.6
                     was_talking = segmenter.talking
-                    utterance = segmenter.feed(frame, rms)
+                    utterance = None
+                    if live is None:
+                        utterance = segmenter.feed(frame, rms)
+                    else:
+                        fresh, ended = segmenter.follow(frame, rms)
+                        if fresh or ended:
+                            self._put_live(side, live, fresh, ended)
                     with self._lock:
                         self._capturing[side] = segmenter.capturing
                         if side == "a":
@@ -822,7 +886,9 @@ class AudioBridge:
                         self._submit(side, utterance, segmenter.partial, stop_event)
                 if muted():  # lo dicho antes de silenciar se traduce
                     utterance = segmenter.flush()
-                    if utterance is not None:
+                    if utterance is not None and live is not None:
+                        self._put_live(side, live, b"", True)
+                    elif utterance is not None:
                         self._submit(side, utterance, False, stop_event)
             except FileNotFoundError:
                 self._set_side_error(side, "no se encontró 'parec' en el sistema")
@@ -934,7 +1000,7 @@ class AudioBridge:
                 late = playback.backlog() if isinstance(playback, StreamingPlaybackWorker) else 0.0
                 result = self._pipeline().converse(
                     wav, source_lang=source_lang, target_lang=target_lang, cfg=cfg,
-                    clone=side == "a",  # tu voz solo se imita hacia la llamada
+                    clone=side == "a", improve=side == "a",  # solo cambia lo que dices tú
                     on_audio=emit if cfg.get("streaming", True) else None,
                     prefix=carry, partial=partial,
                     # Con retraso acumulado se habla algo más deprisa, sin que suene raro.
@@ -961,7 +1027,7 @@ class AudioBridge:
                     source_text=result.source_text,
                     translated_text=result.translated_text,
                     status="done",
-                    warnings=list(result.warnings),
+                    warnings=[*result.warnings, *([self._live_notice] if self._live_notice else [])],
                     error="",
                 )
             except Exception as exc:
@@ -984,3 +1050,137 @@ class AudioBridge:
                     if self._stop_event is stop_event:
                         self._processing[side] = max(0, self._processing[side] - 1)
                 jobs.task_done()
+
+    # -- modo simultáneo ------------------------------------------------------
+
+    def _put_live(self, side: str, live: queue.Queue, fresh: bytes, ended: bool) -> None:
+        item = (self._epochs[side], fresh, ended, time.monotonic())
+        while True:
+            try:
+                return live.put_nowait(item)
+            except queue.Full:
+                try:
+                    live.get_nowait()
+                except queue.Empty:
+                    pass
+
+    def _follow_loop(self, stop_event: threading.Event, side: str, live: queue.Queue) -> None:
+        """Relee la frase abierta mientras crece y pronuncia lo que ya es seguro."""
+        turn = _LiveTurn()
+        fresh, epoch, held = b"", self._epochs[side], None
+        while not stop_event.is_set():
+            if epoch != self._epochs[side]:  # interrumpido: lo pendiente se pierde, como en los otros modos
+                self._close_live(turn, "cancelled")
+                turn, fresh, epoch = _LiveTurn(), b"", self._epochs[side]
+            try:
+                item, held = held or live.get(timeout=0.2), None
+            except queue.Empty:
+                continue
+            item_epoch, pcm, ended, heard_at = item
+            if item_epoch != epoch:
+                if item_epoch > epoch:
+                    held = item
+                continue
+            fresh += pcm
+            if not ended and len(fresh) < LIVE_STEP_S * SAMPLE_RATE * SAMPLE_WIDTH:
+                continue
+            # Si el motor va retrasado se lee de una vez lo que haya esperando.
+            while not ended and len(fresh) < LIVE_TAKE_S * SAMPLE_RATE * SAMPLE_WIDTH:
+                try:
+                    item = live.get_nowait()
+                except queue.Empty:
+                    break
+                if item[0] != epoch:
+                    held = item  # ya es de la intervención siguiente
+                    break
+                _epoch, pcm, ended, heard_at = item
+                fresh += pcm
+            turn.audio += fresh
+            fresh = b""
+            with self._lock:
+                self._processing[side] += 1
+            try:
+                turn = self._follow_step(stop_event, side, turn, epoch, ended, heard_at,
+                                         late=live.qsize() * FRAME_MS / 1000)
+            finally:
+                with self._lock:
+                    if self._stop_event is stop_event:
+                        self._processing[side] = max(0, self._processing[side] - 1)
+        self._close_live(turn, "cancelled")
+
+    def _follow_step(self, stop_event: threading.Event, side: str, turn: _LiveTurn, epoch: int, final: bool,
+                     heard_at: float, late: float) -> _LiveTurn:
+        final = final or len(turn.audio) >= LIVE_OPEN_S * SAMPLE_RATE * SAMPLE_WIDTH
+
+        def cancelled() -> bool:
+            return stop_event.is_set() or epoch != self._epochs[side]
+
+        while turn.audio:
+            if turn.event_id is None:
+                # Un cambio en Ajustes se aplica en la frase siguiente, no a mitad de esta.
+                turn.cfg = {**self.store.get(), "asr_engine": "parakeet"}
+            cfg = turn.cfg
+            source_lang, target_lang = cfg["language_a"], cfg["language_b"]
+            if side == "b":
+                source_lang, target_lang = target_lang, source_lang
+            if turn.event_id is None:
+                turn.event_id = self._create_event(side, cfg)
+                turn.began = heard_at - len(turn.audio) / (SAMPLE_RATE * SAMPLE_WIDTH)
+            playback = self._playbacks.get(side)
+            backlog = playback.backlog() if isinstance(playback, StreamingPlaybackWorker) else 0.0
+
+            def emit(audio: bytes, turn: _LiveTurn = turn) -> None:
+                with self._lock:
+                    if cancelled():
+                        raise AudioBridgeError("Fragmento cancelado por interrupción.")
+                    if playback is not None:
+                        playback.enqueue(audio)
+                    if turn.latency_ms is None:
+                        turn.latency_ms = self._last_latency[side] = round((time.monotonic() - turn.began) * 1000)
+
+            try:
+                step = self._pipeline().follow(
+                    pcm16_to_wav(turn.audio), source_lang=source_lang, target_lang=target_lang, cfg=cfg,
+                    state=turn.state, final=final, clone=side == "a", improve=side == "a",
+                    on_audio=emit,
+                    min_words=LIVE_WORDS_AHEAD if backlog > LIVE_AHEAD_S else LIVE_WORDS,
+                    speed=1 + min(0.2, max(0.0, backlog - 2) / 20),
+                )
+            except Exception as exc:
+                if cancelled():
+                    self._close_live(turn, "cancelled")
+                    return _LiveTurn()
+                message = str(exc) or exc.__class__.__name__
+                with self._lock:
+                    self._side_errors[side] = self._last_error = message
+                self._update_event(turn.event_id, status="error", error=message, live=False)
+                print(f"[seamless-bridge] error en simultáneo ({side}): {message}", file=sys.stderr)
+                return _LiveTurn()
+            if cancelled():
+                self._close_live(turn, "cancelled")
+                return _LiveTurn()
+            warnings = list(step.warnings)
+            if late > LIVE_LATE_S:
+                warnings.append(LIVE_LATE)
+            self._update_event(
+                turn.event_id, source_text=step.source_text, translated_text=step.translated_text,
+                pipeline=step.engines, latency_ms=turn.latency_ms, audio_ready=turn.latency_ms is not None,
+                live=not step.closed, warnings=warnings, status="done" if step.closed else "processing",
+            )
+            if not step.closed:
+                turn.state = step.state
+                return turn
+            if not step.source_text:
+                self._drop_event(turn.event_id)
+            # La frase siguiente empieza con el audio que quedó detrás del corte.
+            cut = int(step.cut_s * SAMPLE_RATE) * SAMPLE_WIDTH
+            turn = _LiveTurn(audio=b"" if final and not step.more else turn.audio[cut:], state=step.state)
+            if not final:
+                if not (step.state or {}).get("heard"):
+                    turn.audio = b""
+                return turn
+        return _LiveTurn()
+
+    def _close_live(self, turn: _LiveTurn, status: str) -> None:
+        if turn.event_id is not None:
+            self._update_event(turn.event_id, status=status, live=False)

@@ -31,10 +31,10 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-from seamless_driver.engines import catalog
+from seamless_driver.engines import catalog, polish
 from seamless_driver.paths import ROOT
 
-ENGINES = [engine for layer in catalog.ENGINES.values() for engine in layer]
+ENGINES = [engine for layer in catalog.ENGINES.values() for engine in layer] + [polish.MODEL]
 NEUTTS_PAGE = "https://huggingface.co/neuphonic/neutts-mini-1"
 MAX_ARCHIVE = 2 * 1024**3
 
@@ -237,6 +237,8 @@ def selection(languages: list[str], engines: list[str]) -> list[str]:
                 for b in shorts:
                     if a != b or layer != "mt":
                         names.update(dict.fromkeys(catalog.needed(layer, engine, a, b) or ()))
+    if polish.MODEL in engines and polish.LANGUAGES.intersection(shorts):
+        names[polish.MODEL] = None
     return list(names)
 
 

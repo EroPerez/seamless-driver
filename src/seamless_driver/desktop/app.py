@@ -37,7 +37,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 from seamless_driver.paths import PACKAGE, ROOT
 from seamless_driver import i18n
 from seamless_driver.desktop.combo import CSS as COMBO_CSS, AutoComboRow
-from seamless_driver.i18n import ICONS, UI_LANGUAGES, _
+from seamless_driver.i18n import ICONS, UI_LANGUAGES, _, notice
 from seamless_driver.core.config import (  # noqa: E402
     ConfigStore,
     caption_groups,
@@ -1025,6 +1025,12 @@ class SeamlessDesktopApp(Adw.Application):
         }
         for row in (self.row_lang_a, self.row_lang_b):
             row.connect("notify::selected", lambda *_args: self._render_choices())
+        self.row_improve = Adw.SwitchRow()
+        self.row_improve.set_title(_("Mejorar lo que digo"))
+        self.row_improve.set_subtitle(
+            _("Con el mismo idioma en los dos lados, corrige errores y muletillas y reformula la frase antes de decirla. Solo en español e inglés.")
+        )
+        self.row_improve.connect("notify::active", self._on_setting_changed)
         self.row_voice_clone = Adw.SwitchRow()
         self.row_voice_clone.set_title(_("Usar mi voz al traducir hacia la llamada"))
         self.row_voice_clone.set_subtitle(
@@ -1052,7 +1058,7 @@ class SeamlessDesktopApp(Adw.Application):
         self.row_voice_transcript = Adw.EntryRow()
         self.row_voice_transcript.set_title(_("Texto exacto de la grabación"))
         self.row_voice_transcript.connect("changed", self._on_setting_changed)
-        for row in (self.row_lang_a, self.row_lang_b, *self.voice_rows.values(), self.row_voice_clone,
+        for row in (self.row_lang_a, self.row_lang_b, *self.voice_rows.values(), self.row_improve, self.row_voice_clone,
                     self.row_voice_reference, self.row_voice_transcript, self.row_voice_test):
             lang_group.add(row)
         page.add(lang_group)
@@ -1069,6 +1075,12 @@ class SeamlessDesktopApp(Adw.Application):
             _("Procesar mientras continúa la conversación.")
         )
         self.row_streaming.connect("notify::active", self._on_setting_changed)
+        self.row_simultaneous = Adw.SwitchRow()
+        self.row_simultaneous.set_title(_("Modo simultáneo"))
+        self.row_simultaneous.set_subtitle(
+            _("Traduce mientras se habla, sin esperar al final de la frase. Usa bastante más procesador y necesita Parakeet.")
+        )
+        self.row_simultaneous.connect("notify::active", self._on_setting_changed)
         self.row_stream_chunk = self._make_spin(
             _("Duración máxima del fragmento"),
             _("Milisegundos. Fragmentos cortos responden antes, pero pierden contexto."),
@@ -1078,7 +1090,7 @@ class SeamlessDesktopApp(Adw.Application):
             _("Pausa entre fragmentos"),
             _("Milisegundos de silencio para enviar antes del máximo."), 200, 1000, 50,
         )
-        for row in (self.row_streaming, self.row_stream_chunk, self.row_stream_silence):
+        for row in (self.row_streaming, self.row_simultaneous, self.row_stream_chunk, self.row_stream_silence):
             bridge_group.add(row)
         self.row_overlap = AutoComboRow()
         self.row_overlap.set_title(_("Si habláis a la vez"))
@@ -1441,11 +1453,13 @@ class SeamlessDesktopApp(Adw.Application):
             )
             self.row_silence.set_value(int(cfg.get("silence_ms", 700)))
             self.row_streaming.set_active(bool(cfg.get("streaming", True)))
+            self.row_simultaneous.set_active(bool(cfg.get("simultaneous", False)))
             self.row_overlap.set_selected(
                 OVERLAP_OPTIONS.index(cfg.get("overlap", "wait"))
             )
             self.row_stream_chunk.set_value(int(cfg.get("stream_chunk_ms", 4000)))
             self.row_stream_silence.set_value(int(cfg.get("stream_silence_ms", 400)))
+            self.row_improve.set_active(bool(cfg.get("improve", False)))
             self.row_voice_clone.set_active(bool(cfg.get("voice_clone", False)))
             self._voice_reference = str(cfg.get("voice_reference") or "")
             self.voice_reference_label.set_text(
@@ -1572,9 +1586,11 @@ class SeamlessDesktopApp(Adw.Application):
         )
         cfg["silence_ms"] = int(round(self.row_silence.get_value()))
         cfg["streaming"] = bool(self.row_streaming.get_active())
+        cfg["simultaneous"] = bool(self.row_simultaneous.get_active())
         cfg["overlap"] = OVERLAP_OPTIONS[min(self.row_overlap.get_selected(), 2)]
         cfg["stream_chunk_ms"] = int(round(self.row_stream_chunk.get_value()))
         cfg["stream_silence_ms"] = int(round(self.row_stream_silence.get_value()))
+        cfg["improve"] = bool(self.row_improve.get_active())
         cfg["voice_clone"] = bool(self.row_voice_clone.get_active())
         cfg["voice_reference"] = getattr(self, "_voice_reference", "")
         cfg["voice_transcript"] = self.row_voice_transcript.get_text().strip()
@@ -1890,7 +1906,7 @@ class SeamlessDesktopApp(Adw.Application):
         voice = ((self.state or {}).get("local") or {}).get("voice") or {}
         problem = str(voice.get("problem") or "")
         self.voice_note.set_text(
-            _("No se usa tu voz: {0}", _(problem)) if problem
+            _("No se usa tu voz: {0}", notice(problem)) if problem
             else _("La persona remota oye tu voz imitada.") if voice.get("enabled")
             else _("La persona remota oye una voz estándar. Para que oiga la tuya, actívala en Ajustes → Idiomas y voces."))
         self._render_config_dependent()
@@ -2033,6 +2049,7 @@ class SeamlessDesktopApp(Adw.Application):
                 turn.get("source_text"),
                 turn.get("translated_text"),
                 turn.get("latency_ms"),
+                turn.get("live"),
                 turn.get("error"),
                 tuple(turn.get("warnings") or []),
             )
@@ -2085,7 +2102,9 @@ class SeamlessDesktopApp(Adw.Application):
         if spacer is not None:
             spacer.set_hexpand(True)
         ts = turn.get("ts")
-        if isinstance(ts, (int, float)):
+        if turn.get("live"):
+            head.append(_label(_("En curso…"), css="muted"))
+        elif isinstance(ts, (int, float)):
             head.append(
                 _label(time.strftime("%H:%M:%S", time.localtime(ts)), css="muted")
             )
@@ -2128,7 +2147,7 @@ class SeamlessDesktopApp(Adw.Application):
         if warnings:
             card.append(
                 _label(
-                    _("Avisos: ") + "; ".join(str(item) for item in warnings),
+                    _("Avisos: ") + "; ".join(notice(str(item)) for item in warnings),
                     css="muted",
                     wrap=True,
                     xalign=0.0,

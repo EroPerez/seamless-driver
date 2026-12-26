@@ -952,7 +952,7 @@
 
     if (Array.isArray(data.warnings) && data.warnings.length) {
       entry.showWarnings(data.warnings);
-      showToast(data.warnings[0], "error");
+      showToast(window.I18n.notice(data.warnings[0]), "error");
     }
 
     convo.playing = true;
@@ -1025,7 +1025,7 @@
       originalBlock,
       translatedBlock,
       showWarnings(warnings) {
-        warningsEl.textContent = warnings.join(" ");
+        warningsEl.textContent = warnings.map(window.I18n.notice).join(" ");
         warningsEl.hidden = false;
       },
       setOriginalText(text, placeholder) {
@@ -1656,7 +1656,8 @@
     const side = turn.side || "a";
     head.appendChild(makeEl("span", `side-badge side-${side}-badge`, SIDE_NAMES[side]));
     head.appendChild(makeEl("span", "muted", `${langName(turn.source_lang)} → ${langName(turn.target_lang)}`));
-    if (turn.ts) {
+    if (turn.live) head.appendChild(makeEl("span", "muted push", t("En curso…")));
+    else if (turn.ts) {
       head.appendChild(makeEl("span", "muted push", new Date(turn.ts * 1000).toLocaleTimeString(window.I18n.lang, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })));
     }
     card.appendChild(head);
@@ -1674,7 +1675,7 @@
     if (typeof turn.first_audio_queued_ms === "number") {
       line("muted", t("Primer audio encolado: {0} s desde el cierre del fragmento.", (turn.first_audio_queued_ms / 1000).toFixed(2)));
     }
-    if (turn.warnings && turn.warnings.length) line("muted", t("Avisos: {0}", turn.warnings.join("; ")));
+    if (turn.warnings && turn.warnings.length) line("muted", t("Avisos: {0}", turn.warnings.map(window.I18n.notice).join("; ")));
     return card;
   }
 
@@ -1763,7 +1764,7 @@
     renderBridgeButton(running);
     renderMuteButton(bridge.muted);
     const { enabled, problem } = local.voice;
-    setText("voiceNote", problem ? t("No se usa tu voz: {0}", t(problem))
+    setText("voiceNote", problem ? t("No se usa tu voz: {0}", window.I18n.notice(problem))
       : enabled ? t("La persona remota oye tu voz imitada.")
         : t("La persona remota oye una voz estándar. Para que oiga la tuya, actívala en Ajustes → Idiomas y voces."));
 
@@ -2092,6 +2093,7 @@
       comboRow("language_b", t("Idioma del lado B (persona remota)"), "", languages, options),
       comboRow("voice_a", t("Voz del lado A"), t("Lee lo que oyes tú."), [["", t("Automática")]]),
       comboRow("voice_b", t("Voz del lado B"), t("Lee lo que oye la persona remota."), [["", t("Automática")]]),
+      switchRow("improve", t("Mejorar lo que digo"), t("Con el mismo idioma en los dos lados, corrige errores y muletillas y reformula la frase antes de decirla. Solo en español e inglés.")),
       switchRow("voice_clone", t("Usar mi voz al traducir hacia la llamada"), t("NeuTTS Mini imita tu voz a partir de una grabación. Solo la oye la persona remota; si no es posible, se usa la voz normal.")),
       voiceRow(),
       entryRow("voice_transcript", t("Texto exacto de la grabación"), t("Se rellena solo; corrígelo si hay errores")),
@@ -2099,6 +2101,7 @@
 
     group(t("Puente de audio y detección de voz"), t("Los cambios de dispositivos y VAD se aplican al reiniciar el puente."),
       switchRow("streaming", t("Traducción por fragmentos"), t("Procesar mientras continúa la conversación.")),
+      switchRow("simultaneous", t("Modo simultáneo"), t("Traduce mientras se habla, sin esperar al final de la frase. Usa bastante más procesador y necesita Parakeet.")),
       spinRow("stream_chunk_ms", t("Duración máxima del fragmento"), t("Milisegundos. Fragmentos cortos responden antes, pero pierden contexto."), 1500, 10000, 500),
       spinRow("stream_silence_ms", t("Pausa entre fragmentos"), t("Milisegundos de silencio para enviar antes del máximo."), 200, 1000, 50),
       comboRow("overlap", t("Si habláis a la vez"), t("Qué hacer con la traducción del interlocutor."), [["wait", t("Esperar a que termines")],
