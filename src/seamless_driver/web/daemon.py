@@ -215,6 +215,7 @@ class DaemonHandler(SeamlessHandler):
     def do_GET(self) -> None:  # noqa: N802
         path = urllib.parse.urlparse(self.path).path
         try:
+            self._check_host()
             if path == "/api/state":
                 self._json(self.context.snapshot())
             elif path == "/api/devices":
@@ -227,10 +228,11 @@ class DaemonHandler(SeamlessHandler):
             self._error_json(exc.status, str(exc), exc.code)
         except Exception as exc:  # pragma: no cover - red de seguridad
             traceback.print_exc()
-            self._error_json(500, f"error interno: {exc}", "internal")
+            self._error_json(500, "error interno del servicio", "internal")
 
     def do_PUT(self) -> None:  # noqa: N802
         try:
+            self._check_host()
             self._check_origin()
         except ApiError as exc:
             self._error_json(exc.status, str(exc), exc.code)
@@ -240,6 +242,7 @@ class DaemonHandler(SeamlessHandler):
     def do_POST(self) -> None:  # noqa: N802
         path = urllib.parse.urlparse(self.path).path
         try:
+            self._check_host()
             self._check_origin()
             if path == "/api/bridge/start":
                 self._bridge_action("start")
@@ -265,7 +268,7 @@ class DaemonHandler(SeamlessHandler):
             self._error_json(exc.status, str(exc), exc.code)
         except Exception as exc:  # pragma: no cover
             traceback.print_exc()
-            self._error_json(500, f"error interno: {exc}", "internal")
+            self._error_json(500, "error interno del servicio", "internal")
 
     def _voice_test(self) -> None:
         try:
@@ -317,7 +320,7 @@ class DaemonHandler(SeamlessHandler):
             )
             return
         except Exception as exc:
-            self._error_json(500, f"error interno: {exc}", "internal")
+            self._error_json(500, "error interno del servicio", "internal")
             return
         self._json(self.context.snapshot())
 
@@ -349,6 +352,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Servicio local de Seamless Driver")
     parser.add_argument("--host", default=DEFAULT_HOST, help="interfaz (por defecto 127.0.0.1)")
     parser.add_argument(
+        "--allow-network",
+        action="store_true",
+        help="permite escuchar fuera de 127.0.0.1 (no recomendado; el servicio no se autentica)",
+    )
+    parser.add_argument(
         "--port",
         type=int,
         default=DEFAULT_PORT,
@@ -370,6 +378,14 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.host not in ("127.0.0.1", "localhost", "::1"):
+        if not args.allow_network:
+            print(
+                f"Error: «{args.host}» no es una dirección local. El servicio está pensado para "
+                "127.0.0.1 y solo atiende peticiones con Host local; si de verdad quieres escuchar "
+                "en la red, repite con --allow-network (sin autenticación: no lo expongas).",
+                file=sys.stderr,
+            )
+            return 2
         print(
             "Aviso: el servicio local no tiene autenticación; no lo expongas en redes no confiables.",
             file=sys.stderr,
