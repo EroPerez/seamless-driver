@@ -45,7 +45,7 @@ def playback_command(device: str, rate: int, channels: int) -> list[str]:
         return _helper("play", f"--device={device}", f"--rate={rate}", f"--channels={channels}")
     return [
         "pacat", "--playback", "--raw", "--format=s16le", f"--rate={rate}",
-        f"--channels={channels}", "--latency-msec=40", f"--device={device}",
+        f"--channels={channels}", "--latency-msec=80", f"--device={device}",
     ]
 
 

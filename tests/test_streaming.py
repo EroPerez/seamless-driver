@@ -4,15 +4,17 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from seamless_driver.audio.bridge import VadSegmenter, StreamingPlaybackWorker, pcm16_to_wav, AudioBridge
-from seamless_driver.core.config import validate_config
+from seamless_driver.core.config import ConfigStore, validate_config
 from seamless_driver.engines import local
 from seamless_driver.engines.local import LocalPipeline, LocalTurn
+from seamless_driver.engines.local_worker import join_fragments, split_ready
 
 
 class StreamingTests(unittest.TestCase):
@@ -29,8 +31,86 @@ class StreamingTests(unittest.TestCase):
             part = vad.feed(b"\0\0" * 320, 0)
             if part:
                 result.append(part)
-        self.assertEqual(len(result), 3)
-        self.assertEqual(b"".join(result), b"".join(frames))
+        self.assertEqual(len(result), 2)  # sin pausas se corta a 1,5 veces el máximo
+        joined, voice = b"".join(result), b"".join(frames)
+        self.assertEqual(joined[:len(voice)], voice)
+        self.assertEqual(joined[len(voice):].strip(b"\0"), b"")  # solo silencio
+
+    def test_long_sentence_is_cut_at_a_pause_and_marked_partial(self):
+        vad = VadSegmenter(threshold=.01, silence_ms=400, min_utterance_ms=100,
+                           max_utterance_ms=1000, streaming=True)
+        loud, quiet = b"\0\x10" * 320, b"\0\0" * 320
+        signal = [loud] * 55 + [quiet] * 7 + [loud] * 20 + [quiet] * 25
+        parts = []
+        for frame in signal:
+            part = vad.feed(frame, .1 if frame is loud else 0)
+            if part is not None:
+                parts.append((part, vad.partial))
+        self.assertEqual(parts, [(loud * 55 + quiet * 6, True), (quiet + loud * 20, False)])
+
+    def test_sentence_that_ends_in_the_cut_is_still_closed(self):
+        vad = VadSegmenter(threshold=.01, silence_ms=400, min_utterance_ms=100,
+                           max_utterance_ms=1000, streaming=True)
+        parts = [vad.feed(b"\0\0" * 320, .1 if i < 50 else 0) for i in range(90)]
+        self.assertEqual([len(p) for p in parts if p is not None], [56 * 640, 0])
+
+    def test_fragments_are_joined_and_only_complete_text_is_translated(self):
+        self.assertEqual(join_fragments("Quiero que vengas.", "Mañana a la reunión.", "es"),
+                         "Quiero que vengas mañana a la reunión.")
+        self.assertEqual(join_fragments("", "Hola.", "es"), "Hola.")
+        self.assertEqual(split_ready("Hola a todos. Hoy vamos a", False), ("Hola a todos.", "Hoy vamos a"))
+        self.assertEqual(split_ready("Hoy vamos a", False), ("", "Hoy vamos a"))
+        self.assertEqual(split_ready("Gracias por venir hoy porque quiero", False, "es"),
+                         ("Gracias por venir hoy", "porque quiero"))
+        self.assertEqual(split_ready("Hoy vamos a", True), ("Hoy vamos a", ""))
+
+    def test_text_left_over_goes_into_the_next_fragment(self):
+        cfg = validate_config({})
+        engine = mock.Mock()
+        engine.converse.side_effect = [LocalTurn(b"", carry="Hoy vamos a"),
+                                       LocalTurn(pcm16_to_wav(b"\0\0" * 160), translated_text="Today")]
+        bridge = AudioBridge(mock.Mock(), pipeline=lambda: engine)
+        bridge._playbacks = {"a": mock.Mock()}
+        for wav, partial in ((b"wav", True), (b"", False), (b"", False)):
+            job = {**cfg, "_partial": partial}
+            bridge._job_queue.put(("a", wav, bridge._create_event("a", job), job))
+        bridge._job_queue.put(None)
+        bridge._worker_loop(threading.Event())
+        self.assertEqual([c.kwargs["prefix"] for c in engine.converse.call_args_list], ["", "Hoy vamos a"])
+        self.assertEqual([t["translated_text"] for t in bridge.snapshot()["turns"]], ["Today"])
+
+    def test_microphone_off_stops_capture_and_translates_what_was_said(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bridge = AudioBridge(ConfigStore(Path(tmp) / "config.json"), pipeline=mock.Mock())
+            voice = [sys.executable, "-c",
+                     "import sys,time\nwhile 1: sys.stdout.buffer.write(b'\\0\\x20'*320); sys.stdout.flush(); time.sleep(.005)"]
+            stopped = threading.Event()
+            with mock.patch("seamless_driver.audio.capture.capture_command", return_value=voice) as command:
+                thread = threading.Thread(target=bridge._capture_loop,
+                                          args=("a", "mic", validate_config({"min_utterance_ms": 100}), .01, stopped))
+                self.addCleanup(stopped.set)
+                thread.start()
+                self.assertTrue(self.wait(lambda: bridge._talking))
+                bridge.set_muted(True)
+                self.assertTrue(self.wait(lambda: bridge._capture_procs["a"] is None))
+                snapshot = bridge.snapshot()
+                self.assertTrue(snapshot["muted"])
+                self.assertEqual(snapshot["levels"]["a"], 0)
+                self.assertFalse(bridge._hold_remote())
+                self.assertEqual(snapshot["sides"]["a"]["error"], "")
+                self.assertEqual(bridge._job_queue.qsize(), 1)
+                bridge.set_muted(False)
+                self.assertTrue(self.wait(lambda: bridge._talking))
+                stopped.set()
+                thread.join(3)
+            command.assert_called_once()
+
+    @staticmethod
+    def wait(condition, seconds=5):
+        end = time.monotonic() + seconds
+        while not condition() and time.monotonic() < end:
+            time.sleep(.01)
+        return condition()
 
     def test_stream_protocol_delivers_before_completion_and_reuses_worker(self):
         script = """

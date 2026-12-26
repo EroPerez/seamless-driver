@@ -247,6 +247,11 @@ class DaemonHandler(SeamlessHandler):
                 self._bridge_action("stop")
             elif path == "/api/bridge/restart":
                 self._bridge_action("restart")
+            elif path in ("/api/bridge/mute", "/api/bridge/unmute"):
+                self.context.bridge.set_muted(path.endswith("/mute"))
+                self._json(self.context.snapshot())
+            elif path == "/api/voice-test":
+                self._voice_test()
             elif path == "/api/turns/clear":
                 self.context.bridge.clear_turns()
                 self._json(self.context.snapshot())
@@ -261,6 +266,14 @@ class DaemonHandler(SeamlessHandler):
         except Exception as exc:  # pragma: no cover
             traceback.print_exc()
             self._error_json(500, f"error interno: {exc}", "internal")
+
+    def _voice_test(self) -> None:
+        try:
+            audio = local_pipeline.get_default_pipeline().voice_test(self.context.store.get())
+        except local_pipeline.LocalPipelineError as exc:
+            self._error_json(502, str(exc), "local_engine")
+            return
+        self._send(200, audio, "audio/wav")
 
     # El navegador no puede dar una ruta local: la grabación se sube y se guarda.
     def _save_voice_reference(self) -> None:

@@ -71,12 +71,16 @@ class CatalogTests(unittest.TestCase):
 
     def test_own_voice_needs_recording_text_and_neutts(self):
         cfg = validate_config({"voice_clone": True, "voice_reference": "/tmp/a.wav", "voice_transcript": "Hola"})
+        self.assertEqual(local.clone_profile(cfg)["language"], "es")
         with present(*SPANISH_ENGLISH):
-            self.assertEqual(local.clone_profile(cfg, "eng")["language"], "es")
-            self.assertIsNone(local.clone_profile({**cfg, "voice_transcript": ""}, "eng"))
-            self.assertIsNone(local.clone_profile({**cfg, "voice_clone": False}, "eng"))
-        with present(*(SPANISH_ENGLISH - {"neutts"})):
-            self.assertIsNone(local.clone_profile(cfg, "eng"))
+            self.assertIn("grabación", local.clone_problem({**cfg, "voice_reference": ""}, "eng"))
+            self.assertIn("WAV", local.clone_problem({**cfg, "voice_reference": "/no/existe.wav"}, "eng"))
+        with mock.patch.object(local, "validate_reference"):
+            with present(*SPANISH_ENGLISH):
+                self.assertEqual(local.clone_problem(cfg, "eng"), "")
+                self.assertIn("texto", local.clone_problem({**cfg, "voice_transcript": ""}, "eng"))
+            with present(*(SPANISH_ENGLISH - {"neutts"})):
+                self.assertIn("no está instalado", local.clone_problem(cfg, "eng"))
 
     def test_reference_length(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -154,6 +158,7 @@ for line in sys.stdin.buffer:
                 self.pipeline.converse(b"wav", source_lang="fra", target_lang="eng", cfg=self.cfg)
             request.assert_not_called()
 
+    @mock.patch.object(local, "validate_reference", new=mock.Mock())
     def test_failed_voice_imitation_uses_the_normal_voice(self):
         cfg = {**self.cfg, "voice_clone": True, "voice_reference": "/tmp/a.wav", "voice_transcript": "Hola"}
         good = {"audio_base64": "UklGRg==", "translated_text": "Hello"}
@@ -170,6 +175,17 @@ for line in sys.stdin.buffer:
             self.pipeline.converse(b"wav", source_lang="eng", target_lang="spa", cfg=cfg)
         self.assertNotIn("clone", request.call_args.args[0])
 
+    def test_unusable_voice_is_explained(self):
+        cfg = {**self.cfg, "voice_clone": True}
+        good = {"audio_base64": "UklGRg==", "translated_text": "Hello"}
+        with mock.patch.object(self.pipeline, "_request", return_value=good) as request:
+            turn = self.pipeline.converse(b"wav", source_lang="spa", target_lang="eng", cfg=cfg, clone=True)
+        self.assertNotIn("clone", request.call_args.args[0])
+        self.assertIn("falta la grabación", turn.warnings[0])
+        with self.assertRaisesRegex(local.LocalPipelineError, "falta la grabación"):
+            self.pipeline.voice_test(cfg)
+
+    @mock.patch.object(local, "validate_reference", new=mock.Mock())
     def test_no_retry_after_partial_audio(self):
         cfg = {**self.cfg, "voice_clone": True, "voice_reference": "/tmp/a.wav", "voice_transcript": "Hola"}
 
