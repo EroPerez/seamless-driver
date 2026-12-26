@@ -96,6 +96,11 @@ def problem(cfg: dict[str, Any], code: str) -> str:
     return ""
 
 
+def ready_languages(cfg: dict[str, Any]) -> list[str]:
+    """Idiomas instalados, con el código de tres letras de la app."""
+    return [catalog.language_code(code) for code in LANGUAGES if not problem(cfg, code)]
+
+
 class VoiceCloner(LocalPipeline):
     """Cliente de un único ``voice_cloner.py`` persistente."""
 
