@@ -4,25 +4,11 @@
   const $ = (id) => document.getElementById(id);
 
   const t = window.I18n.t;
-  const LANG_RE = /^[a-zA-Z][a-zA-Z0-9_-]{1,11}$/;
-
-  function pipelineTag(value) {
-    if (value === "local") return "Local";
-    if (value === "cascade") return t("Cascada");
-    return "S2ST";
-  }
 
   const FALLBACK_CONFIG = {
-    base_url: "http://127.0.0.1:8081",
-    api_key: "",
     language_a: "spa",
     language_b: "eng",
-    speaker_a: 0,
-    speaker_b: 1,
-    pipeline: "local",
-    fallback: true,
     subtitles: true,
-    timeout_s: 120,
     vad_threshold: 0.018,
     silence_ms: 700,
     min_utterance_ms: 350,
@@ -33,8 +19,7 @@
   };
 
   let config = { ...FALLBACK_CONFIG };
-  let endpointSpec = null; // funciones, formatos y perfiles que publica el servidor
-  let textEndpoint = "translate";
+  let catalog = { languages: [], ready: [], installed: [], engines: {}, voices: {} };
   let selectedFile = null;
   let previewPlayback = null;
   let currentPlayback = null;
@@ -76,12 +61,7 @@
   // ------------------------------------------------------------- utilidades
 
   function languageLabel(code) {
-    const key = String(code || "").toLowerCase();
-    return namesEs[key] || englishNames[key] || key.toUpperCase() || "—";
-  }
-
-  function normalizeLang(value) {
-    return String(value || "").trim().toLowerCase();
+    return langName(String(code || "").toLowerCase()) || "—";
   }
 
   function svgIcon(id) {
@@ -191,14 +171,8 @@
   }
 
   async function commitDeckLanguages() {
-    const a = normalizeLang($("langA").value);
-    const b = normalizeLang($("langB").value);
-    if (!LANG_RE.test(a) || !LANG_RE.test(b)) {
-      showToast(t("Usa códigos de idioma como spa, eng o fra."), "error");
-      $("langA").value = config.language_a;
-      $("langB").value = config.language_b;
-      return;
-    }
+    const a = $("langA").value;
+    const b = $("langB").value;
     if (a === config.language_a && b === config.language_b) {
       $("langA").value = a;
       $("langB").value = b;
@@ -218,8 +192,8 @@
     const swap = {
       language_a: config.language_b,
       language_b: config.language_a,
-      speaker_a: config.speaker_b,
-      speaker_b: config.speaker_a,
+      voice_a: config.voice_b,
+      voice_b: config.voice_a,
     };
     try {
       await persistConfig(swap, { toast: t("Idiomas y voces intercambiados") });
@@ -252,15 +226,6 @@
     $("langA").addEventListener("change", commitDeckLanguages);
     $("langB").addEventListener("change", commitDeckLanguages);
     $("swapLangs").addEventListener("click", swapDeckLanguages);
-    ["langA", "langB"].forEach((id) => {
-      $(id).addEventListener("keydown", (event) => {
-        if (event.key === "Enter") {
-          event.preventDefault();
-          $(id).blur();
-        }
-      });
-    });
-
   }
 
   // ------------------------------------------------------------- dispositivos
@@ -453,27 +418,14 @@
       setRouteNode("routeVad", "live", t("escuchando el turno activo"));
     }
 
-    const s2stSmall = $("routeS2st").querySelector("small");
-    const pipelineIdleText =
-      config.pipeline === "local"
-        ? "Whisper + Opus-MT + Piper"
-        : config.pipeline === "s2st"
-          ? "/v1/audio/translations"
-          : "ASR → T2TT → TTS";
-    const pipelineBusyText =
-      config.pipeline === "local"
-        ? t("transcribiendo, traduciendo y sintetizando en local")
-        : config.pipeline === "s2st"
-          ? "enviando a /v1/audio/translations"
-          : "ASR → T2TT → TTS en curso";
     if (convo.processing) {
-      setRouteNode("routeS2st", "live", pipelineBusyText);
+      setRouteNode("routeS2st", "live", t("transcribiendo, traduciendo y sintetizando en local"));
     } else if (convo.lastError) {
       setRouteNode("routeS2st", "error", t("falló el último turno"));
     } else if (convo.playing) {
       setRouteNode("routeS2st", "done", t("traducción recibida"));
-    } else if (s2stSmall) {
-      setRouteNode("routeS2st", "idle", pipelineIdleText);
+    } else {
+      setRouteNode("routeS2st", "idle", activeEngines() || t("Motores locales"));
     }
 
     if (convo.playing) {
@@ -998,9 +950,6 @@
       blob: audioBlob,
     });
 
-    if (data.needs_transcript && config.subtitles) {
-      fetchTranscript(entry, blob, sourceLang, targetLang, data.translated_text);
-    }
     if (Array.isArray(data.warnings) && data.warnings.length) {
       entry.showWarnings(data.warnings);
       showToast(data.warnings[0], "error");
@@ -1025,27 +974,6 @@
     updateRouteUI();
   }
 
-  async function fetchTranscript(entry, audioBlob, sourceLang, targetLang, translatedText = "") {
-    const params = new URLSearchParams({ source_lang: sourceLang, target_lang: targetLang });
-    if (translatedText) params.set("translated_text", translatedText);
-    entry.setOriginalText(t("Transcribiendo…"), true);
-    entry.setTranslatedText(t("Traduciendo…"), true);
-    try {
-      const res = await fetch(`/api/conversation/transcript?${params}`, {
-        method: "POST",
-        headers: { "Content-Type": "audio/wav" },
-        body: audioBlob,
-      });
-      if (!res.ok) throw await responseError(res);
-      const data = await res.json();
-      entry.setOriginalText(data.source_text || t("(sin voz detectada)"), !data.source_text);
-      entry.setTranslatedText(data.translated_text || t("(sin traducción)"), !data.translated_text);
-    } catch (err) {
-      entry.setOriginalText(t("No se pudo transcribir: {0}", err.message), true);
-      entry.translatedBlock.hidden = true;
-    }
-  }
-
   function addTurnEntry({ side, targetSide, sourceLang, targetLang, data, blob }) {
     $("emptyTurns").hidden = true;
     const list = $("turns");
@@ -1059,7 +987,7 @@
     head.appendChild(makeEl("span", "turn-route-label", `${sourceLang} → ${targetLang}`));
 
     const meta = makeEl("span", "turn-meta");
-    meta.appendChild(makeEl("span", "tag pipeline", pipelineTag(data.pipeline).toUpperCase()));
+    meta.appendChild(makeEl("span", "tag pipeline", data.engines));
     if (data.latency_ms) {
       meta.appendChild(makeEl("span", "tag", `${(data.latency_ms / 1000).toFixed(1)} s`));
     }
@@ -1138,13 +1066,9 @@
       },
     };
 
-    if (data.source_text || data.translated_text) {
+    if (config.subtitles) {
       entry.setOriginalText(data.source_text || "—", !data.source_text);
       entry.setTranslatedText(data.translated_text || "—", !data.translated_text);
-      if (!data.translated_text) entry.translatedEl.hidden = true;
-    } else if (config.subtitles) {
-      entry.setOriginalText(data.needs_transcript ? t("Transcribiendo…") : "—", true);
-      entry.setTranslatedText(data.needs_transcript ? t("Traduciendo…") : "—", true);
     } else {
       originalBlock.hidden = true;
       translatedBlock.hidden = true;
@@ -1257,15 +1181,6 @@
   // ------------------------------------------------------------------ texto
 
   function bindText() {
-    document.querySelectorAll(".seg-btn[data-endpoint]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        textEndpoint = btn.dataset.endpoint;
-        document.querySelectorAll(".seg-btn[data-endpoint]").forEach((other) => {
-          other.classList.toggle("is-active", other === btn);
-        });
-      });
-    });
-
     $("textSwap").addEventListener("click", () => {
       const from = $("textLangFrom").value;
       $("textLangFrom").value = $("textLangTo").value;
@@ -1307,8 +1222,7 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             text,
-            target_lang: normalizeLang($("textLangTo").value) || config.language_b,
-            speaker_id: Number($("textSpeaker").value),
+            target_lang: $("textLangTo").value,
           }),
         });
         if (!res.ok) throw await responseError(res);
@@ -1329,12 +1243,8 @@
       $("textInput").focus();
       return;
     }
-    const source = normalizeLang($("textLangFrom").value);
-    const target = normalizeLang($("textLangTo").value);
-    if (!LANG_RE.test(source) || !LANG_RE.test(target)) {
-      showToast(t("Revisa los códigos de idioma de origen y destino."), "error");
-      return;
-    }
+    const source = $("textLangFrom").value;
+    const target = $("textLangTo").value;
     const button = $("translateBtn");
     setButtonBusy(button, true);
     const output = $("textOutput");
@@ -1348,7 +1258,6 @@
           text,
           source_lang: source,
           target_lang: target,
-          endpoint: textEndpoint,
         }),
       });
       if (!res.ok) throw await responseError(res);
@@ -1356,7 +1265,7 @@
       output.textContent = data.translated_text;
       output.dataset.value = data.translated_text;
       output.classList.remove("is-empty");
-      latency.textContent = `${data.latency_ms} ms · ${data.endpoint}`;
+      latency.textContent = `${data.latency_ms} ms · ${data.engine}`;
       latency.hidden = false;
       $("copyBtn").disabled = false;
       $("speakBtn").disabled = false;
@@ -1412,16 +1321,12 @@
 
     $("asrBtn").addEventListener("click", async () => {
       if (!selectedFile) return;
-      const language = normalizeLang($("voiceSource").value);
-      if (!LANG_RE.test(language)) {
-        showToast(t("Indica un código de idioma de origen válido."), "error");
-        return;
-      }
+      const language = $("voiceSource").value;
       const button = $("asrBtn");
       button.disabled = true;
       showVoiceResult(t("Transcribiendo…"), "", null);
       try {
-        const params = new URLSearchParams({ language, filename: selectedFile.name });
+        const params = new URLSearchParams({ language });
         const res = await fetch(`/api/asr?${params}`, {
           method: "POST",
           headers: { "Content-Type": selectedFile.type || "application/octet-stream" },
@@ -1429,7 +1334,7 @@
         });
         if (!res.ok) throw await responseError(res);
         const data = await res.json();
-        showVoiceResult(t("Transcripción · ASR ({0} ms)", data.latency_ms), data.text || t("(sin texto)"), null);
+        showVoiceResult(t("Transcripción · {0} ms", data.latency_ms), data.text || t("(sin texto)"), null);
       } catch (err) {
         showVoiceResult(t("Error al transcribir"), err.message, null);
         showToast(t("No se pudo transcribir: {0}", err.message), "error");
@@ -1440,13 +1345,8 @@
 
     $("s2stBtn").addEventListener("click", async () => {
       if (!selectedFile) return;
-      const source = normalizeLang($("voiceSource").value);
-      const target = normalizeLang($("voiceTarget").value);
-      const speaker = Number($("voiceSpeaker").value);
-      if (!LANG_RE.test(source) || !LANG_RE.test(target)) {
-        showToast(t("Revisa los idiomas de origen y destino."), "error");
-        return;
-      }
+      const source = $("voiceSource").value;
+      const target = $("voiceTarget").value;
       const button = $("s2stBtn");
       button.disabled = true;
       showVoiceResult(t("Traduciendo voz…"), "", null);
@@ -1454,8 +1354,6 @@
         const params = new URLSearchParams({
           source_lang: source,
           target_lang: target,
-          speaker_id: String(speaker),
-          filename: selectedFile.name,
         });
         const res = await fetch(`/api/s2st?${params}`, {
           method: "POST",
@@ -1463,12 +1361,11 @@
           body: selectedFile,
         });
         if (!res.ok) throw await responseError(res);
-        const blob = await res.blob();
-        const latency = res.headers.get("X-Latency-Ms");
+        const data = await res.json();
         showVoiceResult(
-          t("Voz traducida · S2ST {0}", latency ? `(${latency} ms)` : ""),
-          `${source} → ${target} · voz ${speaker}`,
-          blob
+          t("Voz traducida · {0} ms", data.latency_ms),
+          `${data.source_text}\n${data.translated_text}`,
+          base64ToBlob(data.audio_base64)
         );
       } catch (err) {
         showVoiceResult(t("Error al traducir voz"), err.message, null);
@@ -1480,15 +1377,10 @@
 
     $("ttsBtn").addEventListener("click", async () => {
       const text = $("ttsText").value.trim();
-      const language = normalizeLang($("ttsLang").value);
-      const speaker = Number($("ttsSpeaker").value);
+      const language = $("ttsLang").value;
       const status = $("ttsStatus");
       if (!text) {
         showToast(t("Escribe un texto para sintetizar."), "error");
-        return;
-      }
-      if (!LANG_RE.test(language)) {
-        showToast(t("Indica un código de idioma válido."), "error");
         return;
       }
       const button = $("ttsBtn");
@@ -1498,14 +1390,14 @@
         const res = await fetch("/api/tts", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text, target_lang: language, speaker_id: speaker }),
+          body: JSON.stringify({ text, target_lang: language }),
         });
         if (!res.ok) throw await responseError(res);
         const blob = await res.blob();
         const latency = res.headers.get("X-Latency-Ms") || "—";
         $("ttsAudio").hidden = false;
         playPreviewBlob(blob, $("ttsAudio"));
-        status.textContent = t("Voz lista en {0} · voz {1} · {2} ms", language, speaker, latency);
+        status.textContent = t("Voz lista en {0} · {1} ms", languageLabel(language), latency);
       } catch (err) {
         status.textContent = t("Error: {0}", err.message);
         showToast(t("No se pudo generar la voz: {0}", err.message), "error");
@@ -1535,15 +1427,11 @@
   const STATE_LABELS = { idle: t("En espera"), listening: t("Escuchando"), capturing: t("Detectando voz"),
     processing: t("Traduciendo"), speaking: t("Reproduciendo") };
   const STATE_KINDS = { speaking: "ok", processing: "warn", capturing: "accent" };
-  const TURN_STATUS = { processing: t("Procesando voz…"), subtitling: t("Generando subtítulos…"),
-    cancelled: t("Cancelado por interrupción") };
+  const TURN_STATUS = { processing: t("Procesando voz…"), cancelled: t("Cancelado por interrupción") };
   const SIDE_NAMES = { a: t("Tú"), b: t("Persona remota") };
   const DEFAULT_DEVICE = t("Predeterminado del sistema");
 
-  let namesEs = {};
-  let englishNames = {};
   let state = null;       // último /api/state
-  let health = null;      // último /api/health
   let online = false;
   let settingsReady = false;
   let saveTimer = null;
@@ -1554,8 +1442,12 @@
   let floatWindow = null;
   const settings = {};    // clave -> { get, set }
 
-  const langName = (code) => namesEs[code] || englishNames[code] || code;
-  const langLabel = (code) => `${langName(code)} (${code})`;
+  const languageOf = (code) => catalog.languages.find((item) => item.code === code);
+  const langName = (code) => languageOf(code)?.[window.I18n.lang === "es" ? "name" : "english"] || code;
+  // La búsqueda por código necesita que «(código)» quede al final.
+  const langLabel = (code) => (catalog.ready.length && !catalog.ready.includes(code)
+    ? t("{0} · no instalado", langName(code)) : langName(code)) + ` (${code})`;
+  const activeEngines = () => (state ? [...new Set(Object.values(state.local.active))].join(" / ") : "");
 
   async function api(path, options = {}) {
     const res = await fetch(path, { cache: "no-store", ...options });
@@ -1632,7 +1524,7 @@
     $("quitBtn").addEventListener("click", () => { openMenu(false); quit(); });
     $("openAudioSettings").addEventListener("click", () => {
       $("setInputDevice").scrollIntoView({ block: "center", behavior: "smooth" });
-      $("setInputDevice").focus();
+      $("setInputDevice").closest("auto-combo").button.focus();
     });
     for (const [id, key] of [["setInputDevice", "input_device"], ["setOutputDevice", "output_device"]]) {
       $(id).addEventListener("change", async () => {
@@ -1728,37 +1620,8 @@
     if (!online) return setPill(pill, t("Servicio sin conexión"), "error");
     if (state.bridge.running) return setPill(pill, t("Puente activo"), "ok");
     if (!state.virtual.ready) return setPill(pill, t("Dispositivos pendientes"), "warn");
-    const local = config.pipeline === "local" && state.local.available
-      && [config.language_a, config.language_b].every((code) => ["spa", "es", "eng", "en"].includes(code));
-    if (!local && health && !health.ok) return setPill(pill, t("API sin conexión"), "warn");
+    if (!state.local.available) return setPill(pill, t("Faltan modelos"), "warn");
     return setPill(pill, t("Listo"), "ok");
-  }
-
-  function renderHealth() {
-    const label = $("sysHealth");
-    if (!health) {
-      setText("heroApi", t("Servidores de voz: comprobando…"));
-      label.textContent = t("Comprobando conexión…");
-      return;
-    }
-    if (health.ok) {
-      const data = health.health || {};
-      let details = data.model_name ? ` · ${data.model_name} v${data.version || "?"}` : "";
-      if (data.model_loaded === false) details += t(" · modelo sin cargar");
-      setText("heroApi", t("Servidores de voz: conectados{0}", details));
-    } else {
-      setText("heroApi", t("Servidores de voz: hay endpoints sin conexión"));
-    }
-    label.classList.toggle("error-text", !health.ok);
-    const lines = (health.endpoints || []).map((item) =>
-      `${t(item.name)}: ${item.ok ? t("conectado") : item.error || t("sin respuesta")} · ${item.url}`);
-    setText("sysHealth", lines.join("\n") || t("Sin conexión: {0}", health.error || "sin respuesta"));
-  }
-
-  async function checkHealth() {
-    try { health = await api("/api/health"); } catch (err) { health = { ok: false, error: err.message }; }
-    renderHealth();
-    if (online) renderStatusPill();
   }
 
   function deviceDescription(list, name) {
@@ -1780,7 +1643,7 @@
     const line = (className, text) => card.appendChild(makeEl("div", className, text));
     const translated = (turn.translated_text || "").trim();
     const source = (turn.source_text || "").trim();
-    if (["processing", "subtitling", "cancelled"].includes(turn.status) && !translated) line("muted", TURN_STATUS[turn.status]);
+    if (["processing", "cancelled"].includes(turn.status) && !translated) line("muted", TURN_STATUS[turn.status]);
     else if (translated) line("turn-translation", translated);
     else if (turn.error) line("error-text", t("Error: {0}", turn.error));
     else if (turn.status === "done") {
@@ -1909,14 +1772,20 @@
     setText("virtualCall", t("Seamless Driver Call: {0}", virtual.call_sink ? "disponible" : "no disponible"));
     setText("virtualMic", t("Seamless Driver Mic: {0}", virtual.mic_sink && virtual.mic_source ? "disponible" : "no disponible"));
     setError($("virtualError"), virtual.error || "");
+    const engines = activeEngines();
+    setText("heroApi", local.available ? t("Sin conexión: {0}", engines) : local.message);
+    $("heroApi").classList.toggle("error-text", !local.available);
     $("sysLocal").classList.toggle("error-text", !local.available);
-    setText("sysLocal", local.available
-      ? t("Disponible sin conexión: Whisper base + Opus-MT es↔en + Piper (español ↔ inglés).")
-      : t("No disponible ({0}). Repite la instalación para repararlo.", local.message || "no instalado"));
+    const names = Object.values(catalog.engines).flat().filter((item) => local.installed.includes(item.id));
+    setText("sysLocal", [
+      local.available ? t("En uso: {0}", engines) : local.message,
+      names.length && t("Motores instalados: {0}", names.map((item) => item.name).join(", ")),
+      local.languages.length && t("Idiomas instalados: {0}", local.languages.map(langName).sort((a, b) => a.localeCompare(b)).join(", ")),
+    ].filter(Boolean).join("\n"));
     const list = (items, empty) => items.map((item) => `• ${item.description} (${item.name})`).join("\n") || empty;
     setText("sysMics", list(devices.microphones, t("No se detectaron micrófonos físicos.")));
     setText("sysOutputs", list(devices.outputs, t("No se detectaron salidas de audio.")));
-    $("checkHealth").disabled = $("refreshSystem").disabled = false;
+    $("refreshSystem").disabled = false;
     fillDevices("physical_mic", devices.microphones);
     fillDevices("physical_output", devices.outputs);
     renderStatusPill();
@@ -1926,13 +1795,13 @@
     renderStatusPill();
     setText("heroTitle", t("Servicio no disponible"));
     setText("heroDesc", t("Iniciando o reconectando con el servicio local de Seamless Driver…"));
-    setText("heroApi", t("Servidores de voz: sin comprobar"));
+    setText("heroApi", t("Motores locales: sin comprobar"));
     renderBridgeButton(false);
     for (const side of ["a", "b"]) {
       setPill($(`side-${side}`).querySelector('[data-k="state"]'), t("Sin conexión"), "error");
     }
     setText("sysService", t("No se puede conectar con el servicio local. Se reintentará automáticamente."));
-    $("checkHealth").disabled = $("refreshSystem").disabled = true;
+    $("refreshSystem").disabled = true;
     closeFloat();
   }
 
@@ -1966,25 +1835,14 @@
     if (saving) { saveAgain = true; return; }
     saving = true;
     const patch = {};
-    const endpoints = {};
-    for (const [key, field] of Object.entries(settings)) {
-      if (!field.valid()) continue;
-      const [group, op, name] = key.split(".");
-      if (group === "endpoints") (endpoints[op] = endpoints[op] || {})[name] = field.get();
-      else patch[key] = field.get();
-    }
-    patch.endpoints = endpoints;
+    for (const [key, field] of Object.entries(settings)) patch[key] = field.get();
     try {
       const data = await api("/api/config", { method: "PUT", body: JSON.stringify(patch),
         headers: { "Content-Type": "application/json" } });
       config = { ...FALLBACK_CONFIG, ...data.config };
       if (window.I18n.resolve(config.ui_language) !== window.I18n.lang) return location.reload();
       applyToolInputs();
-      const invalid = Object.values(settings).some((field) => !field.valid());
-      setText("saveStatus", invalid ? t("Hay una URL no válida sin guardar") : t("Guardado"));
-      $("saveStatus").classList.toggle("error-text", invalid);
-      renderEndpointSummaries();
-      checkHealth();
+      setText("saveStatus", t("Guardado"));
     } catch (err) {
       setText("saveStatus", t("Error al guardar"));
       $("saveStatus").classList.add("error-text");
@@ -2025,33 +1883,19 @@
     return text;
   }
 
-  function entryRow(key, title, { type = "text", check = () => true } = {}) {
+  function entryRow(key, title, placeholder) {
     const row = makeEl("label", "row-item entry-row");
     const box = makeEl("span", "row-text");
     box.appendChild(makeEl("small", "", title));
     const input = makeEl("input");
-    input.type = type;
-    input.spellcheck = false;
-    input.autocomplete = type === "password" ? "new-password" : "off";
+    input.type = "text";
+    input.placeholder = placeholder;
+    input.autocomplete = "off";
     input.id = `cfg-${key}`;
+    input.addEventListener("input", () => scheduleSave());
     box.appendChild(input);
     row.appendChild(box);
-    if (type === "password") {
-      const reveal = button("", (node) => {
-        input.type = input.type === "password" ? "text" : "password";
-        node.replaceChildren(sym(input.type === "password" ? "a-view-reveal" : "a-view-conceal"));
-      }, "icon-flat");
-      reveal.title = t("Mostrar u ocultar");
-      reveal.appendChild(sym("a-view-reveal"));
-      row.append(sym("a-document-edit"), reveal);
-    }
-    const valid = () => check(input.value.trim());
-    input.addEventListener("input", () => {
-      row.classList.toggle("invalid", !valid());
-      renderEndpointSummaries();
-      scheduleSave();
-    });
-    settings[key] = { get: () => input.value.trim(), set: (value) => { input.value = value ?? ""; }, valid };
+    settings[key] = { get: () => input.value.trim(), set: (value) => { input.value = value ?? ""; } };
     return row;
   }
 
@@ -2077,11 +1921,11 @@
       node.appendChild(sym(icon));
       row.appendChild(node);
     }
-    settings[key] = { get: () => value, set: (next) => { value = Number(next); show(); }, valid: () => true };
+    settings[key] = { get: () => value, set: (next) => { value = Number(next); show(); } };
     return row;
   }
 
-  function comboRow(key, title, subtitle, options) {
+  function comboRow(key, title, subtitle, options, { missing, changed } = {}) {
     const row = makeEl("label", "row-item");
     row.appendChild(rowText(title, subtitle));
     const box = makeEl("auto-combo", "combo");
@@ -2094,18 +1938,18 @@
       if (select.selectedIndex < 0) select.selectedIndex = 0;
     };
     fill(options, options.length ? options[0][0] : "");
-    select.addEventListener("change", () => { renderEndpointSummaries(); scheduleSave(); });
+    select.addEventListener("change", () => { if (changed) changed(); scheduleSave(); });
     box.appendChild(select);
     row.appendChild(box);
     settings[key] = {
       get: () => select.value,
       set: (value) => {
         if (value && !Array.from(select.options).some((o) => o.value === value)) {
-          select.add(new Option(t("{0} (no disponible)", value), value));
+          select.add(new Option(missing ? missing(value) : t("{0} (no disponible)", value), value));
         }
         select.value = value || "";
+        if (changed) changed();
       },
-      valid: () => true,
       fill,
     };
     return row;
@@ -2131,13 +1975,13 @@
     input.id = `cfg-${key}`;
     input.addEventListener("change", () => scheduleSave());
     row.appendChild(input);
-    settings[key] = { get: () => input.checked, set: (value) => { input.checked = Boolean(value); }, valid: () => true };
+    settings[key] = { get: () => input.checked, set: (value) => { input.checked = Boolean(value); } };
     return row;
   }
 
   function voiceRow() {
     const row = makeEl("div", "row-item");
-    row.appendChild(rowText(t("Grabación de referencia"), t("WAV PCM 16 bits mono, entre 3 y 60 segundos.")));
+    row.appendChild(rowText(t("Grabación de referencia"), t("WAV de 3 a 20 segundos, mejor de 5 a 8, en tu idioma y sin ruido.")));
     const label = makeEl("span", "muted", t("Sin archivo"));
     const file = makeEl("input");
     file.type = "file";
@@ -2148,7 +1992,9 @@
     file.addEventListener("change", async () => {
       if (!file.files.length) return;
       try {
-        set((await api("/api/voice-reference", { method: "POST", body: file.files[0] })).path);
+        const saved = await api("/api/voice-reference", { method: "POST", body: file.files[0] });
+        set(saved.path);
+        settings.voice_transcript.set(saved.transcript);
         scheduleSave();
       } catch (err) {
         showToast(err.message);
@@ -2156,116 +2002,58 @@
       file.value = "";
     });
     row.append(label, button(t("Elegir WAV…"), () => file.click()), file);
-    settings.voice_reference = { get: () => path, set, valid: () => true };
+    settings.voice_reference = { get: () => path, set };
     return row;
   }
 
-  const validUrl = (value) => !value || /^https?:\/\/[^\s/]+\S*$/.test(value) || /^\/(?!\/)\S*$/.test(value);
-
-  function expanderRow(op, spec) {
-    const box = makeEl("div", "expander");
-    const head = button("", () => {
-      const open = body.hidden;
-      body.hidden = !open;
-      head.setAttribute("aria-expanded", String(open));
-      const next = sym(open ? "a-pan-up" : "a-pan-down");
-      chevron.replaceWith(next);
-      chevron = next;
-    }, "row-item expander-head");
-    head.setAttribute("aria-expanded", "false");
-    head.appendChild(rowText(t(spec.name), " "));
-    let chevron = sym("a-pan-down");
-    head.appendChild(chevron);
-    const body = makeEl("div", "expander-body");
-    body.hidden = true;
-    const key = (name) => `endpoints.${op}.${name}`;
-    body.append(
-      entryRow(key("url"), t("URL o ruta"), { check: validUrl }),
-      comboRow(key("format"), t("Formato de la petición"), "", Object.entries(spec.formats).map(([value, label]) => [value, t(label)])),
-      entryRow(key("model"), t("Modelo (vacío = el habitual del formato)")),
-      entryRow(key("api_key"), t("Clave de API de este endpoint (opcional)"), { type: "password" }),
-    );
-    if (op === "tts") body.appendChild(entryRow(key("voice"), t("Voz (solo formatos Gufo y OpenAI)")));
-    box.append(head, body);
-    return box;
+  // Fila de un motor: el subtítulo explica el que está elegido.
+  function engineRow(layer, title) {
+    const key = `${layer}_engine`;
+    const engines = catalog.engines[layer] || [];
+    const missing = (id) => (catalog.installed.includes(id) ? "" : ` ${t("No está instalado.")}`);
+    const row = comboRow(key, title, " ", engines.map((item) => [item.id, item.name]), { changed: () => {
+      const item = engines.find((engine) => engine.id === settings[key]?.get());
+      if (item) row.querySelector("small").textContent = t(item.about) + missing(item.id);
+      renderVoiceRows();
+    } });
+    return row;
   }
 
-  function renderEndpointSummaries() {
-    if (!endpointSpec || !settings.base_url) return;
-    const base = (settings.base_url.get() || config.base_url).replace(/\/$/, "");
-    for (const [op, spec] of Object.entries(endpointSpec.functions)) {
-      const format = settings[`endpoints.${op}.format`].get();
-      const path = spec.paths[format];
-      let url = settings[`endpoints.${op}.url`].get();
-      if (!url) url = base + path;
-      else if (url.startsWith("/")) url = base + url;
-      else {
-        try {
-          const parsed = new URL(url);
-          const own = parsed.pathname.replace(/\/$/, "");
-          if (!own) url = parsed.origin + path;
-          else if (own.endsWith("/v1")) url = parsed.origin + own + path.slice(3);
-        } catch (_) { /* a medio escribir */ }
-      }
-      document.querySelector(`[data-op="${op}"] small`).textContent = `${url} · ${t(spec.formats[format])}`;
+  // Las voces a elegir son de NeuTTS Mini y dependen del idioma de cada lado.
+  function renderVoiceRows() {
+    for (const side of ["a", "b"]) {
+      const field = settings[`voice_${side}`];
+      if (!field) continue;
+      const language = languageOf(settings[`language_${side}`].get());
+      const voices = Object.keys(catalog.voices).filter((voice) => catalog.voices[voice] === language?.short);
+      const current = field.get();
+      field.fill([["", t("Automática")], ...voices.map((voice) => [voice, voice[0].toUpperCase() + voice.slice(1)])], current);
+      $(`cfg-voice_${side}`).closest(".row-item").hidden = settings.tts_engine.get() !== "neutts" || !voices.length;
     }
-  }
-
-  function applyEndpoints(endpoints) {
-    for (const [op, entry] of Object.entries(endpoints || {})) {
-      for (const [name, value] of Object.entries(entry)) {
-        const field = settings[`endpoints.${op}.${name}`];
-        if (field) field.set(value);
-      }
-    }
-    renderEndpointSummaries();
   }
 
   function buildSettings() {
-    group(t("Servidor principal"), t("Se usa en todas las funciones que no tengan un endpoint propio más abajo."),
-      entryRow("base_url", t("URL base"), { check: (value) => /^https?:\/\/[^\s/]+\S*$/.test(value) }),
-      entryRow("api_key", t("Clave de API (opcional)"), { type: "password" }),
-      spinRow("timeout_s", t("Tiempo de espera"), t("Segundos máximos por petición a la API."), 5, 600, 5));
+    group(t("Motores"), t("Todos funcionan en este equipo. Si el elegido no admite un idioma, se usa otro que esté instalado."),
+      engineRow("asr", t("Reconocimiento de voz")),
+      engineRow("mt", t("Traducción")),
+      engineRow("tts", t("Voz")),
+      entryRow("vocabulary", t("Vocabulario para Whisper"), t("Nombres y marcas, separados por comas")));
 
-    const preset = makeEl("div", "row-item");
-    preset.appendChild(rowText(t("Rellenar automáticamente"), t("Detecta lo que sirve Gufo (también con strix-serve) o vuelve al servidor principal.")));
-    preset.appendChild(button(t("Restablecer"), () => { applyEndpoints(endpointSpec.presets.seamless); scheduleSave(); }));
-    preset.appendChild(button(t("Detectar Gufo"), async (node) => {
-      node.disabled = true;
-      try {
-        const data = await api("/api/endpoints/gufo");
-        if (data.detected.length) { applyEndpoints(data.endpoints); scheduleSave(); }
-        showToast(data.message);
-      } catch (err) {
-        showToast(t("No se pudo buscar Gufo: {0}", err.message));
-      }
-      node.disabled = false;
-    }));
-    const expanders = Object.entries(endpointSpec ? endpointSpec.functions : {}).map(([op, spec]) => {
-      const box = expanderRow(op, spec);
-      box.dataset.op = op;
-      return box;
-    });
-    group(t("Endpoints por función"), t("Elige el servidor y el formato de cada función. La URL puede ser completa, solo el servidor, o una ruta como /v1/translate; vacía usa el servidor principal."),
-      preset, ...expanders);
-
-    const languages = Object.keys(englishNames)
-      .sort((a, b) => langName(a).localeCompare(langName(b), window.I18n.lang))
-      .map((code) => [code, langLabel(code)]);
-    group(t("Idiomas y voces"), t("El lado A eres tú y el lado B es la persona remota. Las voces van de 0 a 199."),
-      comboRow("language_a", t("Idioma del lado A (tú)"), "", languages),
-      comboRow("language_b", t("Idioma del lado B (persona remota)"), "", languages),
-      spinRow("speaker_a", t("Voz del lado A"), t("Voz de SeamlessM4T; Piper usa una voz fija por idioma."), 0, 199, 1),
-      spinRow("speaker_b", t("Voz del lado B"), t("Voz de SeamlessM4T; Piper usa una voz fija por idioma."), 0, 199, 1),
-      comboRow("pipeline", t("Ruta de traducción"), "", [["local", t("Rápido local · Whisper + Opus-MT + Piper")],
-        ["s2st", t("SeamlessM4T S2ST directo")], ["cascade", t("SeamlessM4T en cascada")]]));
+    const options = { missing: langLabel, changed: renderVoiceRows };
+    const languages = languageOptions();
+    group(t("Idiomas y voces"), t("El lado A eres tú y el lado B es la persona remota. Para añadir idiomas repite la instalación con --languages."),
+      comboRow("language_a", t("Idioma del lado A (tú)"), "", languages, options),
+      comboRow("language_b", t("Idioma del lado B (persona remota)"), "", languages, options),
+      comboRow("voice_a", t("Voz del lado A"), t("Lee lo que oyes tú."), [["", t("Automática")]]),
+      comboRow("voice_b", t("Voz del lado B"), t("Lee lo que oye la persona remota."), [["", t("Automática")]]),
+      switchRow("voice_clone", t("Usar mi voz al traducir hacia la llamada"), t("NeuTTS Mini imita tu voz a partir de una grabación. Solo la oye la persona remota; si no es posible, se usa la voz normal.")),
+      voiceRow(),
+      entryRow("voice_transcript", t("Texto exacto de la grabación"), t("Se rellena solo; corrígelo si hay errores")));
 
     group(t("Puente de audio y detección de voz"), t("Los cambios de dispositivos y VAD se aplican al reiniciar el puente."),
-      switchRow("streaming", t("Traducción por fragmentos"), t("Procesar mientras continúa la conversación. Compatible con local y SeamlessM4T.")),
+      switchRow("streaming", t("Traducción por fragmentos"), t("Procesar mientras continúa la conversación.")),
       spinRow("stream_chunk_ms", t("Duración máxima del fragmento"), t("Milisegundos. Fragmentos cortos responden antes, pero pierden contexto."), 1500, 10000, 500),
       spinRow("stream_silence_ms", t("Pausa entre fragmentos"), t("Milisegundos de silencio para enviar antes del máximo."), 200, 1000, 50),
-      switchRow("voice_clone", t("Usar mi voz al traducir hacia la llamada"), t("XTTS v2 con una grabación de referencia. Se aplica solo a lo que escucha la persona remota; si falla, se usa la voz normal.")),
-      voiceRow(),
       comboRow("overlap", t("Si habláis a la vez"), t("Qué hacer con la traducción del interlocutor."), [["wait", t("Esperar a que termines")],
         ["mix", t("Sonar a la vez")], ["interrupt", t("Interrumpirla (se pierde)")]]),
       comboRow("physical_mic", t("Micrófono físico"), "", [["", DEFAULT_DEVICE]]),
@@ -2275,8 +2063,7 @@
       spinRow("silence_ms", t("Silencio para cerrar frase"), t("Milisegundos de silencio antes de enviar el turno."), 200, 5000, 50),
       spinRow("min_utterance_ms", t("Duración mínima de voz"), t("Milisegundos mínimos para considerar una frase."), 100, 3000, 50),
       spinRow("max_utterance_ms", t("Duración máxima por turno"), t("Corta frases muy largas y las envía a traducir."), 1000, 30000, 500),
-      switchRow("fallback", t("Respaldo con SeamlessM4T"), t("Si la ruta rápida local falla o el idioma no es español ↔ inglés, usar SeamlessM4T (S2ST y, si falla, cascada).")),
-      switchRow("subtitles", t("Generar subtítulos"), t("Transcribir y traducir el texto tras cada turno.")),
+      switchRow("subtitles", t("Generar subtítulos"), t("Mostrar el texto original y traducido de cada turno.")),
       switchRow("auto_turn", t("Turnos automáticos"), t("Alternar el turno activo tras cada respuesta.")));
 
     group(t("Interfaz"), t("Idioma de los menús y textos."),
@@ -2294,21 +2081,16 @@
   // Campos de las herramientas (conversación, texto y archivos).
   function applyToolInputs() {
     const cfg = config;
-    $("langA").value = cfg.language_a;
-    $("langB").value = cfg.language_b;
+    setLanguage("langA", cfg.language_a);
+    setLanguage("langB", cfg.language_b);
     $("autoTurnToggle").checked = Boolean(cfg.auto_turn);
-    $("textLangFrom").value = cfg.language_a;
-    $("textLangTo").value = cfg.language_b;
-    $("textSpeaker").value = cfg.speaker_b;
-    $("voiceSource").value = cfg.language_a;
-    $("voiceTarget").value = cfg.language_b;
-    $("voiceSpeaker").value = cfg.speaker_b;
-    $("ttsLang").value = cfg.language_b;
-    $("ttsSpeaker").value = cfg.speaker_b;
+    setLanguage("textLangFrom", cfg.language_a);
+    setLanguage("textLangTo", cfg.language_b);
+    setLanguage("voiceSource", cfg.language_a);
+    setLanguage("voiceTarget", cfg.language_b);
+    setLanguage("ttsLang", cfg.language_b);
     setSelectValue("setInputDevice", cfg.input_device || "");
     setSelectValue("setOutputDevice", cfg.output_device || "");
-    $("statPipeline").textContent = pipelineTag(cfg.pipeline);
-    $("routeEndpoint").textContent = cfg.base_url;
     updateLanguageLabels();
     updateModeUI();
     if (!convo.sessionRunning) {
@@ -2320,9 +2102,8 @@
   // Se llama al leer la configuración y cuando la cambian las herramientas.
   function applyConfigToUI() {
     for (const [key, field] of Object.entries(settings)) {
-      if (!key.startsWith("endpoints.") && key in config) field.set(config[key]);
+      if (key in config) field.set(config[key]);
     }
-    applyEndpoints(config.endpoints);
     if (state) {
       for (const key of ["physical_mic", "physical_output"]) if (settings[key]) settings[key].signature = "";
     }
@@ -2331,12 +2112,22 @@
 
   // ------------------------------------------------------------------- init
 
+  function languageOptions() {
+    return (catalog.ready.length ? catalog.ready : catalog.languages.map((item) => item.code))
+      .toSorted((a, b) => langName(a).localeCompare(langName(b), window.I18n.lang))
+      .map((code) => [code, langLabel(code)]);
+  }
+
   function populateLanguages() {
-    const items = Object.keys(englishNames)
-      .sort((a, b) => langName(a).localeCompare(langName(b), window.I18n.lang));
     for (const id of ["langA", "langB", "textLangFrom", "textLangTo", "voiceSource", "voiceTarget", "ttsLang"]) {
-      $(id).replaceChildren(...items.map((code) => new Option(langLabel(code), code)));
+      $(id).replaceChildren(...languageOptions().map(([code, label]) => new Option(label, code)));
     }
+  }
+
+  function setLanguage(id, code) {
+    const select = $(id);
+    if (!Array.from(select.options).some((option) => option.value === code)) select.add(new Option(langLabel(code), code));
+    select.value = code;
   }
 
   async function init() {
@@ -2351,7 +2142,6 @@
       try { await api("/api/turns/clear", { method: "POST" }); showToast(t("Historial borrado")); }
       catch (err) { showToast(t("No se pudo limpiar el historial: {0}", err.message)); }
     });
-    $("checkHealth").addEventListener("click", () => { health = null; renderHealth(); checkHealth(); });
     $("refreshSystem").addEventListener("click", async () => {
       try { await api("/api/devices/refresh", { method: "POST" }); showToast(t("Dispositivos actualizados")); }
       catch (err) { showToast(t("No se pudieron actualizar los dispositivos: {0}", err.message)); }
@@ -2361,11 +2151,8 @@
       else if (state && state.bridge.running) openFloat();
     });
     try {
-      const data = await api("/api/languages");
-      englishNames = data.languages;
-      namesEs = window.I18n.lang === "es" ? data.names_es : {};
+      catalog = await api("/api/catalog");
       populateLanguages();
-      endpointSpec = await api("/api/endpoints");
     } catch (err) {
       showToast(t("No se pudo cargar la interfaz: {0}", err.message));
     }
@@ -2375,8 +2162,6 @@
     const start = location.hash.slice(1);
     if (document.getElementById(`view-${start}`)) setTab(start);
     poll();
-    checkHealth();
-    setInterval(checkHealth, 12000);
   }
 
   document.addEventListener("DOMContentLoaded", init);
