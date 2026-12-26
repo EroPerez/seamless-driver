@@ -293,21 +293,22 @@ class LocalPipeline:
             and self._python_bin == python_bin()
         )
 
+    def _problem(self) -> str:
+        return installation_problem()
+
+    def _arguments(self) -> list[str]:
+        return ["--models", str(self._models_dir)]
+
     def _ensure_started_locked(self) -> subprocess.Popen[bytes]:
         proc = self._proc
         if proc is not None and proc.poll() is None:
             return proc
         if proc is not None:
             self._close_locked()
-        problem = installation_problem()
+        problem = self._problem()
         if problem:
             raise LocalPipelineError(problem)
-        command = [
-            str(self._python_bin),
-            str(self._script),
-            "--models",
-            str(self._models_dir),
-        ]
+        command = [str(self._python_bin), str(self._script), *self._arguments()]
         try:
             proc = subprocess.Popen(
                 command,

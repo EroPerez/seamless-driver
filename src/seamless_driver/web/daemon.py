@@ -29,7 +29,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from seamless_driver.engines import local as local_pipeline
+from seamless_driver.engines import local as local_pipeline, openvoice
 from seamless_driver.web.server import STATIC_DIR, ApiError, SeamlessHandler
 from seamless_driver.audio.bridge import AudioBridge, AudioBridgeError
 from seamless_driver.core.config import ConfigStore
@@ -416,6 +416,7 @@ def main(argv: list[str] | None = None) -> int:
         bridge.stop()
         context.stop_housekeeping()
         local_pipeline.close_default_pipeline()
+        openvoice.close_cloner()
         try:
             audio.teardown()
         except Exception:
