@@ -568,7 +568,7 @@ la CPU y sin conexión. Es opcional y va aparte de las llamadas, que siguen usan
 NeuTTS Mini. Se instala con:
 
 ```sh
-./install.sh --with-openvoice
+./install.sh --with-openvoice   # unos 5 GB más con español e inglés
 ```
 
 Crea el entorno `venv-openvoice/`, separado porque sus dependencias chocan con las de
