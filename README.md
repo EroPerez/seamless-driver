@@ -627,6 +627,8 @@ dado permiso.
 
 ## Pruebas
 
+Para probar a mano Hex y OpenVoice, sigue [esta guía](docs/probar-hex-y-openvoice.md).
+
 ```sh
 python3 -m unittest discover -s tests -v
 ```
