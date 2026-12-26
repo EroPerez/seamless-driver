@@ -4,26 +4,22 @@
 Flujo de un turno:
 
 * Lado ``a`` (tú): se captura el micrófono físico, el VAD cierra la frase y se
-  traduce con la ruta rápida local (Whisper + Opus-MT + Piper) o con
-  SeamlessM4T (S2ST o cascada). El audio traducido se reproduce en
+  traduce con los motores locales. El audio traducido se reproduce en
   ``seamless_driver_mic_sink``, cuyo monitor alimenta el micrófono virtual
   ``Seamless-Driver-Mic`` que ve la app de llamadas.
 * Lado ``b`` (llamada): se captura el monitor de ``Seamless-Driver-Call``, se
   detecta la voz remota y su traducción se reproduce en la salida física del
   usuario (auriculares/altavoz).
 
-Las peticiones se procesan en un hilo trabajador y los subtítulos (ASR + T2TT)
-se completan después de encolar el audio para no bloquear la reproducción.
+Cada lado tiene su hilo de traducción; el texto llega junto con el audio.
 """
 
 from __future__ import annotations
 
 import io
 import math
-import os
 import queue
 import shutil
-import struct
 import subprocess
 import sys
 import tempfile
@@ -33,11 +29,10 @@ import uuid
 import wave
 from array import array
 from collections import deque
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Callable
 
-from seamless_driver.core.client import ConfigStore, SeamlessDriver, SeamlessError
+from seamless_driver.core.config import ConfigStore
 from seamless_driver.engines import local as local_pipeline
 from seamless_driver.audio import capture as audio_io
 from seamless_driver.audio.devices import VirtualAudioManager, _clean_env, create_audio_manager
@@ -435,11 +430,11 @@ class AudioBridge:
         store: ConfigStore,
         *,
         audio: VirtualAudioManager | None = None,
-        driver_factory: Callable[[dict[str, Any]], SeamlessDriver] = SeamlessDriver.from_config,
+        pipeline: Callable[[], local_pipeline.LocalPipeline] = local_pipeline.get_default_pipeline,
     ) -> None:
         self.store = store
         self.audio = audio or create_audio_manager(store.get)
-        self._driver_factory = driver_factory
+        self._pipeline = pipeline
         self._lock = threading.RLock()
         self._running = False
         self._last_error = ""
@@ -449,7 +444,6 @@ class AudioBridge:
         self._playbacks: dict[str, PlaybackWorker] = {}
         self._job_queue: queue.Queue[tuple[str, bytes, int, dict[str, Any]] | None] = queue.Queue()
         self._remote_queue: queue.Queue = queue.Queue()
-        self._subtitle_executor: ThreadPoolExecutor | None = None
         self._events: deque[dict[str, Any]] = deque(maxlen=MAX_EVENTS)
         self._next_event_id = 1
         self._levels = {"a": 0.0, "b": 0.0}
@@ -588,6 +582,10 @@ class AudioBridge:
             raise AudioBridgeError(error)
 
         cfg = self.store.get()
+        try:
+            self._pipeline().check(cfg)
+        except local_pipeline.LocalPipelineError as exc:
+            raise AudioBridgeError(str(exc)) from exc
         stop_event = threading.Event()
         with self._lock:
             self._stop_event = stop_event
@@ -613,9 +611,6 @@ class AudioBridge:
                     hold=self._hold_remote,
                 ),
             }
-            self._subtitle_executor = ThreadPoolExecutor(
-                max_workers=2, thread_name_prefix="seamless-sub"
-            )
             self._running = True
             self._started_at = time.monotonic()
             threads: list[threading.Thread] = []
@@ -641,16 +636,15 @@ class AudioBridge:
                 playback.start()
             for thread in threads:
                 thread.start()
-        if cfg.get("pipeline") == "local":
-            threading.Thread(target=self._warmup, name="seamless-warmup", daemon=True).start()
+        threading.Thread(target=self._warmup, args=(cfg,), name="seamless-warmup", daemon=True).start()
 
     def _hold_remote(self) -> bool:
         """En modo «wait» la traducción remota calla mientras hablas."""
         return self._capturing["a"] and self.store.get().get("overlap", "wait") == "wait"
 
-    def _warmup(self) -> None:
+    def _warmup(self, cfg: dict[str, Any]) -> None:
         try:
-            local_pipeline.get_default_pipeline().warmup()
+            self._pipeline().warmup(cfg)
         except local_pipeline.LocalPipelineError as exc:
             print(f"[seamless-bridge] precarga local: {exc}", file=sys.stderr)
 
@@ -662,13 +656,9 @@ class AudioBridge:
             stop_event = self._stop_event
             procs = list(self._capture_procs.values())
             playbacks = list(self._playbacks.values())
-            executor = self._subtitle_executor
             threads = list(self._threads)
             job_queues = (self._job_queue, self._remote_queue)
             stop_event.set()
-            self._subtitle_executor = None
-        if executor is not None:
-            executor.shutdown(wait=False, cancel_futures=True)
         for proc in procs:
             if proc is not None and proc.poll() is None:
                 try:
@@ -692,7 +682,6 @@ class AudioBridge:
             self._playing = {"a": False, "b": False}
             self._levels = {"a": 0.0, "b": 0.0}
             self._playbacks = {}
-            self._subtitle_executor = None
             self._threads = []
             if self._running is False:
                 self._last_latency = {
@@ -818,11 +807,6 @@ class AudioBridge:
 
     # -- trabajador de traducción --------------------------------------------
 
-    def _side_target(self, side: str, cfg: dict[str, Any]) -> tuple[str, str, int]:
-        if side == "a":
-            return cfg["language_a"], cfg["language_b"], int(cfg["speaker_b"])
-        return cfg["language_b"], cfg["language_a"], int(cfg["speaker_a"])
-
     def _worker_loop(self, stop_event: threading.Event, jobs: queue.Queue | None = None) -> None:
         jobs = self._job_queue if jobs is None else jobs
         while not stop_event.is_set():
@@ -842,7 +826,7 @@ class AudioBridge:
                 nonlocal emitted
                 with self._lock:
                     if cancelled():
-                        raise SeamlessError("Fragmento cancelado por interrupción.")
+                        raise AudioBridgeError("Fragmento cancelado por interrupción.")
                     playback = self._playbacks.get(side)
                     if playback is not None:
                         playback.enqueue(audio)
@@ -860,27 +844,14 @@ class AudioBridge:
                 if cancelled():
                     self._update_event(event_id, status="cancelled")
                     continue
-                source_lang, target_lang, speaker_id = self._side_target(side, cfg)
-                driver = self._driver_factory(cfg)
+                languages = cfg["language_a"], cfg["language_b"]
+                source_lang, target_lang = languages if side == "a" else reversed(languages)
                 started = time.monotonic()
-                stream_args = {"on_audio": emit} if cfg.get("streaming", True) else {}
-                if side == "a" and cfg.get("voice_clone") and cfg.get("voice_reference"):
-                    result = self._voice_turn(
-                        driver, wav, cfg, source_lang, target_lang,
-                        emit if cfg.get("streaming", True) else None,
-                    )
-                else:
-                    result = driver.converse(
-                        wav,
-                        source_lang=source_lang,
-                        target_lang=target_lang,
-                        speaker_id=speaker_id,
-                        filename="turno.wav",
-                        pipeline=cfg.get("pipeline", "local"),
-                        fallback=bool(cfg.get("fallback", True)),
-                        subtitles=False,
-                        **stream_args,
-                    )
+                result = self._pipeline().converse(
+                    wav, source_lang=source_lang, target_lang=target_lang, cfg=cfg,
+                    clone=side == "a",  # tu voz solo se imita hacia la llamada
+                    on_audio=emit if cfg.get("streaming", True) else None,
+                )
                 if cancelled():
                     self._update_event(event_id, status="cancelled")
                     continue
@@ -890,31 +861,17 @@ class AudioBridge:
                 with self._lock:
                     self._last_latency[side] = latency
                     self._side_errors[side] = ""
-                has_text = bool(result.source_text and result.translated_text)
-                needs_subtitles = bool(cfg.get("subtitles", True)) and not has_text
                 self._update_event(
                     event_id,
                     audio_ready=True,
-                    pipeline=result.pipeline,
+                    pipeline=result.engines,
                     latency_ms=latency,
                     source_text=result.source_text,
                     translated_text=result.translated_text,
-                    status="subtitling" if needs_subtitles else "done",
+                    status="done",
                     warnings=list(result.warnings),
                     error="",
                 )
-                with self._lock:
-                    if stop_event.is_set():
-                        continue
-                    if needs_subtitles:
-                        executor = self._subtitle_executor
-                        if executor is not None:
-                            executor.submit(
-                                self._finish_subtitles, driver, wav, event_id,
-                                source_lang, target_lang, result.translated_text,
-                            )
-                        else:
-                            self._update_event(event_id, status="done")
             except Exception as exc:
                 if cancelled():
                     self._update_event(event_id, status="cancelled")
@@ -933,81 +890,3 @@ class AudioBridge:
                     if self._stop_event is stop_event:
                         self._processing[side] = max(0, self._processing[side] - 1)
                 jobs.task_done()
-
-    def _voice_turn(self, driver, wav, cfg, source_lang, target_lang, emit):
-        """Traduce a texto y sintetiza con el perfil XTTS del usuario."""
-        from seamless_driver.engines import xtts as xtts_pipeline
-        from seamless_driver.core.client import TurnResult
-
-        started = time.monotonic()
-        source_text = ""
-        translated_text = ""
-        sent = False
-        def send(audio):
-            nonlocal sent
-            emit(audio)
-            sent = True
-        backend = cfg.get("pipeline", "local")
-        try:
-            if backend == "local" and local_pipeline.local_pair_supported(source_lang, target_lang):
-                data = local_pipeline.get_default_pipeline().translate_only(
-                    wav, source_lang=source_lang, target_lang=target_lang
-                )
-                source_text = str(data.get("source_text") or "")
-                translated_text = str(data.get("translated_text") or "")
-            else:
-                text_result = driver.converse(
-                    wav, source_lang=source_lang, target_lang=target_lang,
-                    filename="turno.wav", pipeline="cascade", subtitles=False,
-                    text_only=True,
-                )
-                source_text = text_result.source_text
-                translated_text = text_result.translated_text
-            if not translated_text:
-                raise RuntimeError("La traducción no devolvió texto para clonar la voz.")
-            audio = xtts_pipeline.get_pipeline().synthesize_voice(
-                translated_text, language=target_lang,
-                reference=cfg.get("voice_reference", ""),
-                on_audio=send if emit is not None else None,
-            )
-        except Exception:
-            if sent:
-                raise
-            # Sin audio emitido todavía: un fallo de XTTS no pierde el turno.
-            return driver.converse(
-                wav, source_lang=source_lang, target_lang=target_lang,
-                filename="turno.wav", pipeline=backend,
-                fallback=bool(cfg.get("fallback", True)), subtitles=False,
-            )
-        return TurnResult(
-            audio=b"" if sent else audio, source_text=source_text,
-            translated_text=translated_text, pipeline="xtts",
-            latency_ms=round((time.monotonic() - started) * 1000),
-        )
-
-    def _finish_subtitles(
-        self,
-        driver: SeamlessDriver,
-        wav: bytes,
-        event_id: int,
-        source_lang: str,
-        target_lang: str,
-        translated_text: str = "",
-    ) -> None:
-        # El S2ST de Gufo ya devuelve el texto traducido; solo falta el original.
-        known = {"translated_text": translated_text} if translated_text else {}
-        try:
-            source_text, translated_text = driver.transcribe_turn(
-                wav, source_lang=source_lang, target_lang=target_lang, filename="turno.wav",
-                **known,
-            )
-            self._update_event(
-                event_id,
-                source_text=source_text,
-                translated_text=translated_text,
-                status="done",
-            )
-        except Exception as exc:
-            message = str(exc) or exc.__class__.__name__
-            self._append_warning(event_id, f"Subtítulos no disponibles: {message}")
-            self._update_event(event_id, status="done")

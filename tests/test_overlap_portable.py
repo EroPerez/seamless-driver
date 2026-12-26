@@ -14,11 +14,11 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from seamless_driver.audio import capture as audio_io  # noqa: E402
 from seamless_driver import i18n
-from seamless_driver.core import client as seamless_driver  # noqa: E402
+from seamless_driver.core import config as seamless_driver  # noqa: E402
 from seamless_driver.installers import portable as install_portable  # noqa: E402
 from seamless_driver.web import daemon  # noqa: E402
 from seamless_driver.audio.bridge import StreamingPlaybackWorker, VadSegmenter, pcm16_to_wav  # noqa: E402
-from seamless_driver.core.client import ConfigStore, validate_config  # noqa: E402
+from seamless_driver.core.config import ConfigStore, validate_config  # noqa: E402
 from seamless_driver.audio.devices import PortAudioDeviceManager  # noqa: E402
 
 
@@ -104,8 +104,8 @@ class PortableTests(unittest.TestCase):
                 caught.exception.close()
                 server.context.bridge.start.assert_not_called()
                 # La web y sus herramientas salen del mismo servicio.
-                with urllib.request.urlopen(url + "/api/languages", timeout=5) as reply:
-                    self.assertEqual(json.load(reply)["names_es"]["spa"], "Español")
+                with urllib.request.urlopen(url + "/api/catalog", timeout=5) as reply:
+                    self.assertIn("languages", json.load(reply))
                 # El icono es el de la app de escritorio.
                 svg = Path(__file__).resolve().parents[1] / "assets" / "io.github.seamlessdriver.App.svg"
                 with urllib.request.urlopen(url + "/icon.svg", timeout=5) as reply:

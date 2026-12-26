@@ -1,180 +1,293 @@
-"""Ruta local, respaldo y protocolo persistente, sin modelos ni red externa."""
+"""Motores locales: elección, protocolo e instalación, sin modelos ni red."""
+import hashlib
 import io
 import json
+import queue
 import subprocess
 import sys
 import tempfile
 import threading
 import unittest
+import urllib.error
+import wave
+import zipfile
 from pathlib import Path
 from unittest import mock
-from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from seamless_driver.engines import local as local_pipeline
-from seamless_driver.installers import local_models as installer
-from seamless_driver.core.client import SeamlessDriver, SeamlessError, TurnResult, validate_config
-from seamless_driver.audio.bridge import AudioBridge
+from seamless_driver.audio.bridge import AudioBridge  # noqa: E402
+from seamless_driver.core.config import validate_config  # noqa: E402
+from seamless_driver.engines import catalog, local, local_worker  # noqa: E402
+from seamless_driver.installers import models as installer  # noqa: E402
+
+SPANISH_ENGLISH = {"parakeet", "whisper-base", "opus/es-en", "opus/en-es", "argos/es_en", "argos/en_es",
+                   "piper/es_ES-sharvard-medium", "piper/en_US-lessac-medium", "neutts"}
 
 
-class RoutingTests(unittest.TestCase):
-    def test_local_default_returns_text_without_remote_requests(self):
-        driver = SeamlessDriver("http://127.0.0.1:1")
-        turn = local_pipeline.LocalTurn(b"RIFF", source_text="Hola", translated_text="Hello")
-        with mock.patch.object(local_pipeline, "get_default_pipeline") as get, \
-                mock.patch.object(driver, "_request") as remote:
-            get.return_value.converse.return_value = turn
-            result = driver.converse(b"wav", source_lang="spa", target_lang="eng", subtitles=False)
-        self.assertEqual(validate_config({})["pipeline"], "local")
-        self.assertEqual(result.pipeline, "local")
-        self.assertEqual(result.translated_text, "Hello")
-        remote.assert_not_called()
+def present(*names):
+    return mock.patch.object(local, "present", return_value=set(names))
 
-    def test_fallback_chain_and_disabled_fallback(self):
-        driver = SeamlessDriver("http://127.0.0.1:1")
-        with mock.patch.object(local_pipeline, "get_default_pipeline") as get, \
-                mock.patch.object(driver, "speech_translate", side_effect=SeamlessError("caído")) as speech, \
-                mock.patch.object(driver, "_cascade", return_value=TurnResult(b"RIFF", pipeline="cascade")) as cascade:
-            get.return_value.converse.side_effect = local_pipeline.LocalPipelineError("sin modelos")
-            result = driver.converse(b"wav", source_lang="spa", target_lang="eng", subtitles=False)
-            self.assertEqual(result.pipeline, "cascade")
-            notes = cascade.call_args.kwargs["warnings"]
-            self.assertEqual(len(notes), 2)
-            speech.reset_mock()
-            cascade.reset_mock()
-            with self.assertRaisesRegex(SeamlessError, "sin modelos"):
-                driver.converse(b"wav", source_lang="spa", target_lang="eng", fallback=False)
-            speech.assert_not_called()
-            cascade.assert_not_called()
 
-    def test_unsupported_pair_never_starts_local_worker(self):
-        pipeline = local_pipeline.LocalPipeline()
-        with mock.patch.object(pipeline, "_request") as request:
-            with self.assertRaises(local_pipeline.LocalPipelineError):
-                pipeline.converse(b"wav", source_lang="fra", target_lang="eng")
-            request.assert_not_called()
+def wav_file(path: Path, seconds: float) -> Path:
+    with wave.open(str(path), "wb") as writer:
+        writer.setnchannels(1)
+        writer.setsampwidth(2)
+        writer.setframerate(16000)
+        writer.writeframes(b"\0\0" * int(16000 * seconds))
+    return path
+
+
+class CatalogTests(unittest.TestCase):
+    def test_every_language_has_its_models_pinned(self):
+        for code, info in catalog.LANGUAGE_INFO.items():
+            engines = [engine for engine in catalog.ENGINES["tts"] if catalog.needed("tts", engine, "en", info.short)]
+            self.assertTrue(engines, code)
+            names = [name for engine in engines for name in catalog.needed("tts", engine, "en", info.short)]
+            if info.short != "en":
+                names += catalog.argos_route("en", info.short) + catalog.argos_route(info.short, "en")
+            for name in names:
+                self.assertIn(name, catalog.components())
+        for name, component in catalog.components().items():
+            for item in component.get("files", []):
+                self.assertRegex(item["sha256"], r"^[0-9a-f]{64}$", name)
+
+    def test_chosen_engine_is_replaced_only_when_it_cannot_serve_the_pair(self):
+        cfg = validate_config({})
+        with present(*SPANISH_ENGLISH, "argos/fr_en", "argos/en_fr", "piper/fr_FR-siwis-medium"):
+            self.assertEqual(local.plan(cfg, "spa", "eng"),
+                             {"source": "es", "target": "en", "asr": "parakeet", "mt": "opus", "tts": "piper"})
+            self.assertEqual(local.plan({**cfg, "mt_engine": "argos"}, "spa", "eng")["mt"], "argos")
+            self.assertEqual(local.plan(cfg, "spa", "fra")["mt"], "argos")
+            self.assertEqual(local.plan({**cfg, "asr_engine": "whisper-turbo"}, "spa", "eng")["asr"], "parakeet")
+        with present(*SPANISH_ENGLISH):
+            with self.assertRaisesRegex(local.LocalPipelineError, "--languages spa,fra"):
+                local.plan(cfg, "spa", "fra")
+            with self.assertRaisesRegex(local.LocalPipelineError, "admitidos"):
+                local.plan(cfg, "spa", "xyz")
+
+    def test_ready_languages(self):
+        self.assertEqual(catalog.ready_languages(set()), [])
+        self.assertEqual(set(catalog.ready_languages(SPANISH_ENGLISH)), {"spa", "eng"})
+
+    def test_own_voice_needs_recording_text_and_neutts(self):
+        cfg = validate_config({"voice_clone": True, "voice_reference": "/tmp/a.wav", "voice_transcript": "Hola"})
+        with present(*SPANISH_ENGLISH):
+            self.assertEqual(local.clone_profile(cfg, "eng")["language"], "es")
+            self.assertIsNone(local.clone_profile({**cfg, "voice_transcript": ""}, "eng"))
+            self.assertIsNone(local.clone_profile({**cfg, "voice_clone": False}, "eng"))
+        with present(*(SPANISH_ENGLISH - {"neutts"})):
+            self.assertIsNone(local.clone_profile(cfg, "eng"))
+
+    def test_reference_length(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            local.validate_reference(str(wav_file(Path(tmp) / "ok.wav", 6)))
+            for seconds in (1, 25):
+                with self.assertRaisesRegex(ValueError, "entre 3 y 20"):
+                    local.validate_reference(str(wav_file(Path(tmp) / "no.wav", seconds)))
+        with self.assertRaises(ValueError):
+            local.validate_reference("")
+
+
+class WorkerTests(unittest.TestCase):
+    def test_sentences(self):
+        self.assertEqual(local_worker.split_sentences("Hola. ¿Qué tal?\nBien"), ["Hola.", "¿Qué tal?", "Bien"])
+        self.assertEqual(local_worker.split_sentences("你好。再见！"), ["你好。", "再见！"])
+        pieces = local_worker.split_sentences("palabra " * 100, 50)
+        self.assertTrue(all(len(piece) <= 50 for piece in pieces))
+        self.assertEqual(" ".join(pieces).split(), ["palabra"] * 100)
+
+    def test_worker_recovers_after_invalid_json(self):
+        result = subprocess.run(
+            [sys.executable, str(local.worker_script()), "--models", "/no/existe"],
+            input=b'not-json\n{"cmd":"ping"}\n{"cmd":"translate","text":"Hola","source":"es","target":"en","mt":"opus"}\n'
+                  b'{"cmd":"quit"}\n',
+            capture_output=True, timeout=10, check=True)
+        replies = [json.loads(line) for line in result.stdout.splitlines()]
+        self.assertEqual([reply["ok"] for reply in replies], [False, True, False, True])
+        self.assertIn("Falta el modelo opus/es-en", replies[2]["error"])
 
 
 class ProtocolTests(unittest.TestCase):
+    def setUp(self):
+        patch = present(*SPANISH_ENGLISH)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.pipeline = local.LocalPipeline()
+        self.addCleanup(self.pipeline.close)
+        self.cfg = validate_config({})
+
+    def worker(self, script: str) -> subprocess.Popen:
+        self.pipeline._proc = subprocess.Popen(
+            [sys.executable, "-c", script], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        return self.pipeline._proc
+
     def test_large_audio_and_persistent_worker(self):
         # La petición supera el tamaño de una tubería; comprueba escritura completa.
-        script = """
-import sys, json, base64
+        proc = self.worker("""
+import sys, json
 for line in sys.stdin.buffer:
     data=json.loads(line)
     if data["cmd"]=="quit": break
     print(json.dumps({"ok":True,"audio_base64":data["audio_base64"],
-        "source_text":"Hola","translated_text":"Hello"}),flush=True)
-"""
-        pipeline = local_pipeline.LocalPipeline()
-        proc = subprocess.Popen([sys.executable, "-c", script],
-                                stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-        pipeline._proc = proc
-        try:
-            for _ in range(2):
-                audio = b"\x01\x00" * 200000
-                turn = pipeline.converse(audio, source_lang="spa", target_lang="eng", timeout=5)
-                self.assertEqual(turn.audio, audio)
-                self.assertIs(pipeline._proc, proc)
-        finally:
-            pipeline.close()
+        "source_text":"Hola","translated_text":data["mt"]}),flush=True)
+""")
+        audio = b"\x01\x00" * 200000
+        for _ in range(2):
+            turn = self.pipeline.converse(audio, source_lang="spa", target_lang="eng", cfg=self.cfg, timeout=5)
+            self.assertEqual(turn.audio, audio)
+            self.assertEqual(turn.translated_text, "opus")
+            self.assertEqual(turn.engines, "Parakeet v3 · Opus-MT · Piper")
+            self.assertIs(self.pipeline._proc, proc)
+        self.pipeline.close()
         self.assertIsNotNone(proc.poll())
 
     def test_timeout_terminates_worker(self):
-        pipeline = local_pipeline.LocalPipeline()
-        proc = subprocess.Popen(
-            [sys.executable, "-c", "import sys,time; sys.stdin.buffer.readline(); time.sleep(60)"],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-        )
-        pipeline._proc = proc
-        try:
-            with self.assertRaisesRegex(local_pipeline.LocalPipelineError, "demasiado"):
-                pipeline.status(timeout=0.1)
-            self.assertIsNone(pipeline._proc)
-            self.assertIsNotNone(proc.poll())
-        finally:
-            pipeline.close()
+        proc = self.worker("import sys,time; sys.stdin.buffer.readline(); time.sleep(60)")
+        with self.assertRaisesRegex(local.LocalPipelineError, "demasiado"):
+            self.pipeline.ping(timeout=0.1)
+        self.assertIsNone(self.pipeline._proc)
+        self.assertIsNotNone(proc.poll())
 
-    def test_worker_recovers_after_invalid_json(self):
-        result = subprocess.run(
-            [sys.executable, str(Path(local_pipeline.__file__).with_name("local_worker.py"))],
-            input=b'not-json\n{"cmd":"ping"}\n{"cmd":"quit"}\n',
-            capture_output=True, timeout=5, check=True,
-        )
-        replies = [json.loads(line) for line in result.stdout.splitlines()]
-        self.assertFalse(replies[0]["ok"])
-        self.assertTrue(replies[1]["ok"])
+    def test_unsupported_language_never_starts_the_worker(self):
+        with mock.patch.object(self.pipeline, "_request") as request:
+            with self.assertRaises(local.LocalPipelineError):
+                self.pipeline.converse(b"wav", source_lang="fra", target_lang="eng", cfg=self.cfg)
+            request.assert_not_called()
+
+    def test_failed_voice_imitation_uses_the_normal_voice(self):
+        cfg = {**self.cfg, "voice_clone": True, "voice_reference": "/tmp/a.wav", "voice_transcript": "Hola"}
+        good = {"audio_base64": "UklGRg==", "translated_text": "Hello"}
+        with mock.patch.object(self.pipeline, "_request",
+                               side_effect=[local.LocalPipelineError("grabación ilegible"), good]) as request:
+            turn = self.pipeline.converse(b"wav", source_lang="spa", target_lang="eng", cfg=cfg, clone=True)
+        first, second = (call.args[0] for call in request.call_args_list)
+        self.assertEqual((first["tts"], first["clone"]["path"]), ("neutts", "/tmp/a.wav"))
+        self.assertEqual(second["tts"], "piper")
+        self.assertNotIn("clone", second)
+        self.assertIn("grabación ilegible", turn.warnings[0])
+        # Lo que se oye del interlocutor nunca imita la voz del usuario.
+        with mock.patch.object(self.pipeline, "_request", return_value=good) as request:
+            self.pipeline.converse(b"wav", source_lang="eng", target_lang="spa", cfg=cfg)
+        self.assertNotIn("clone", request.call_args.args[0])
+
+    def test_no_retry_after_partial_audio(self):
+        cfg = {**self.cfg, "voice_clone": True, "voice_reference": "/tmp/a.wav", "voice_transcript": "Hola"}
+
+        def partial(_payload, *, timeout, on_audio):
+            on_audio(b"ya suena")
+            raise local.LocalPipelineError("interrumpida")
+
+        chunks = []
+        with mock.patch.object(self.pipeline, "_request", side_effect=partial) as request:
+            with self.assertRaises(local.LocalPipelineError):
+                self.pipeline.converse(b"wav", source_lang="spa", target_lang="eng", cfg=cfg, clone=True,
+                                       on_audio=chunks.append)
+            request.assert_called_once()
+        self.assertEqual(chunks, [b"ya suena"])
 
 
 class ModelInstallTests(unittest.TestCase):
-    def test_copy_publish_verify_and_corruption(self):
-        import hashlib
-        with tempfile.TemporaryDirectory() as tmp:
-            source = Path(tmp) / "source"
-            source.mkdir()
-            (source / "test.bin").write_bytes(b"modelo")
-            digest = hashlib.sha256(b"modelo").hexdigest()
-            dest = Path(tmp) / "models"
-            with mock.patch.object(installer, "REQUIRED_FILES", ("test.bin",)), \
-                    mock.patch.object(installer, "EXPECTED_HASHES", {"test.bin": digest}), \
-                    mock.patch.object(installer, "_install_whisper") as download, \
-                    mock.patch("sys.stdout", new_callable=io.StringIO):
-                installer.install(dest, source=source, cache=Path(tmp) / "cache")
-                download.assert_not_called()
-                self.assertTrue(installer.verify_installed(dest)[0])
-                (dest / "test.bin").write_bytes(b"roto")
-                self.assertFalse(installer.verify_installed(dest)[0])
-                installer.install(dest, source=source, cache=Path(tmp) / "cache")
-                self.assertEqual((dest / "test.bin").read_bytes(), b"modelo")
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.dest = self.root / "models"
+        patch = mock.patch("sys.stdout", new_callable=io.StringIO)
+        patch.start()
+        self.addCleanup(patch.stop)
 
+    def install(self, name, component, **options):
+        with mock.patch.object(catalog, "components", return_value={name: component}):
+            return installer.install([name], self.dest, cache=self.root / "cache", **options)
 
-class VoiceCloneTests(unittest.TestCase):
-    def test_config_and_reference_validation(self):
-        cfg = validate_config({"voice_clone": "true", "voice_reference": " /tmp/ref.wav "})
-        self.assertTrue(cfg["voice_clone"])
-        self.assertEqual(cfg["voice_reference"], "/tmp/ref.wav")
-        self.assertFalse(validate_config({})["voice_clone"])
-        from seamless_driver.engines import xtts as xtts_pipeline
-        self.assertIn("available", xtts_pipeline.status(""))
-        with self.assertRaises(ValueError):
-            xtts_pipeline.validate_reference("")
+    def test_files_are_copied_verified_and_repaired(self):
+        source = self.root / "source"
+        source.mkdir()
+        (source / "a.bin").write_bytes(b"modelo")
+        digest = hashlib.sha256(b"modelo").hexdigest()
+        component = {"files": [{"path": "a.bin", "url": "https://ejemplo.invalid/a", "sha256": digest}]}
+        with mock.patch.object(installer, "download") as download:
+            self.install("piper/x", component, source=source)
+            (self.dest / "a.bin").write_bytes(b"roto")
+            self.install("piper/x", component, source=source)
+            download.assert_not_called()
+        self.assertEqual((self.dest / "a.bin").read_bytes(), b"modelo")
 
-    def test_xtts_failure_before_audio_falls_back_to_normal_voice(self):
-        from seamless_driver.audio.bridge import AudioBridge
-        cfg = validate_config(
-            {"pipeline": "s2st", "voice_clone": True, "voice_reference": "/tmp/ref.wav"}
-        )
-        driver = mock.Mock()
-        driver.converse.side_effect = [
-            TurnResult(b"", source_text="Hello", translated_text="Hola", pipeline="text"),
-            TurnResult(b"RIFF", pipeline="local"),
-        ]
-        bridge = AudioBridge(mock.Mock(), driver_factory=lambda _: driver)
-        with mock.patch("seamless_driver.engines.xtts.get_pipeline") as xtts:
-            xtts.return_value.synthesize_voice.side_effect = RuntimeError("sin modelo")
-            result = bridge._voice_turn(driver, b"wav", cfg, "eng", "spa", None)
-        self.assertEqual(result.pipeline, "local")
-        self.assertEqual(driver.converse.call_count, 2)
+    def test_argos_package_is_extracted_without_escaping(self):
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as bundle:
+            bundle.writestr("es_en/metadata.json", "{}")
+            bundle.writestr("es_en/model/model.bin", "pesos")
+            bundle.writestr("es_en/stanza/otro.pt", "sobra")
+            bundle.writestr("es_en/../../fuera.txt", "malo")
+        digest = hashlib.sha256(data.getvalue()).hexdigest()
+        component = {"archive": {"urls": ["https://ejemplo.invalid/a"], "sha256": digest}}
+
+        def download(_urls, _digest, cache, _label):
+            cache.mkdir(parents=True, exist_ok=True)
+            (cache / "p").write_bytes(data.getvalue())
+            return cache / "p"
+
+        with mock.patch.object(installer, "download", side_effect=download) as fetch:
+            self.install("argos/es_en", component)
+            self.install("argos/es_en", component)
+            fetch.assert_called_once()
+        files = sorted(path.relative_to(self.dest).as_posix() for path in self.dest.rglob("*") if path.is_file())
+        self.assertEqual(files, [f"argos/es_en/{name}" for name in ("installed.json", "metadata.json", "model/model.bin")])
+        self.assertFalse(list(self.root.rglob("fuera.txt")))
+
+    def test_download_tries_the_next_source_and_checks_the_hash(self):
+        def reply(body):
+            response = mock.MagicMock(status=200)
+            response.__enter__.return_value = response
+            response.read.side_effect = [body, b""]
+            return response
+
+        digest = hashlib.sha256(b"bueno").hexdigest()
+        with mock.patch.object(installer.urllib.request, "urlopen", side_effect=[reply(b"otro"), reply(b"bueno")]):
+            path = installer.download(["https://a.invalid", "https://b.invalid"], digest, self.root / "cache", "x")
+        self.assertEqual(path.read_bytes(), b"bueno")
+        with mock.patch.object(installer.urllib.request, "urlopen", side_effect=[reply(b"otro")]):
+            path.unlink()
+            with self.assertRaisesRegex(installer.InstallError, "SHA-256"):
+                installer.download(["https://a.invalid"], digest, self.root / "cache", "x")
+
+    def test_model_with_terms_does_not_stop_the_rest(self):
+        url = "https://huggingface.co/neuphonic/x"
+        error = urllib.error.HTTPError(url, 401, "", {}, None)
+        with mock.patch.object(installer.urllib.request, "urlopen", side_effect=error):
+            denied = self.install("neutts", {"files": [{"path": "n", "url": url, "sha256": "0" * 64}]})
+        self.assertEqual(denied, ["neutts"])
+
+    def test_token_is_only_sent_to_hugging_face_and_not_redirected(self):
+        with mock.patch.dict("os.environ", {"HF_TOKEN": "clave"}):
+            request = installer._request("https://huggingface.co/x", 0)
+            self.assertEqual(request.unredirected_hdrs["Authorization"], "Bearer clave")
+            self.assertNotIn("Authorization", request.headers)
+            self.assertFalse(installer._request("https://argos-net.com/x", 0).has_header("Authorization"))
+
+    def test_selection_covers_what_the_languages_need(self):
+        names = installer.selection(["spa", "eng", "fra"], installer.ENGINES)
+        self.assertEqual(set(catalog.ready_languages(set(names))), {"spa", "eng", "fra"})
+        self.assertEqual(set(installer.selection(["spa", "eng"], ["opus"])), {"opus/es-en", "opus/en-es"})
 
 
 class BridgeCancellationTests(unittest.TestCase):
-    def test_completed_turn_after_stop_is_not_played_or_submitted(self):
-        entered = threading.Event()
-        release = threading.Event()
-        stop = threading.Event()
+    def test_completed_turn_after_stop_is_not_played(self):
+        entered, release, stop = threading.Event(), threading.Event(), threading.Event()
         cfg = validate_config({})
-        driver = mock.Mock()
-        def converse(*args, **kwargs):
+        engine = mock.Mock()
+
+        def converse(*_args, **_kwargs):
             entered.set()
             release.wait(5)
-            return TurnResult(b"RIFF", pipeline="s2st")
-        driver.converse.side_effect = converse
-        bridge = AudioBridge(mock.Mock(), driver_factory=lambda _: driver)
+            return local.LocalTurn(b"RIFF")
+
+        engine.converse.side_effect = converse
+        bridge = AudioBridge(mock.Mock(), pipeline=lambda: engine)
         bridge._stop_event = stop
         playback = mock.Mock()
         bridge._playbacks = {"a": playback}
-        executor = ThreadPoolExecutor(max_workers=1)
-        bridge._subtitle_executor = executor
         event_id = bridge._create_event("a", cfg)
         old_queue = bridge._job_queue
         old_queue.put(("a", b"wav", event_id, cfg))
@@ -183,9 +296,7 @@ class BridgeCancellationTests(unittest.TestCase):
         try:
             self.assertTrue(entered.wait(2))
             stop.set()
-            executor.shutdown(wait=False)
             # Simula una nueva generación del puente antes de acabar el turno.
-            import queue
             bridge._job_queue = queue.Queue()
             bridge._stop_event = threading.Event()
             bridge._processing["a"] = 2
@@ -200,7 +311,6 @@ class BridgeCancellationTests(unittest.TestCase):
             release.set()
             stop.set()
             thread.join(5)
-            executor.shutdown()
 
 
 if __name__ == "__main__":

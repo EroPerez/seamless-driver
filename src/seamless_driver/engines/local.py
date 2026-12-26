@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Cliente del motor rápido local de Seamless Driver.
+"""Cliente de los motores locales de Seamless Driver.
 
-El daemon y la app usan solo la biblioteca estándar de Python. La inferencia
-real (Whisper base + Opus-MT es↔en + Piper) vive en el entorno privado
-``venv/`` que instala ``install.sh`` y se ejecuta en un subproceso persistente
-(``local_worker.py``) para no recargar los modelos en cada turno.
+El servicio y la app usan solo la biblioteca estándar de Python. La inferencia
+vive en el entorno privado ``venv/`` que crea el instalador y se ejecuta en un
+subproceso persistente (``local_worker.py``) para no recargar los modelos en
+cada turno. Aquí se decide qué motor usa cada capa.
 """
 
 from __future__ import annotations
@@ -17,88 +17,34 @@ import queue
 import subprocess
 import threading
 import time
-from dataclasses import dataclass
+import wave
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from seamless_driver.engines import catalog
+from seamless_driver.engines.catalog import ENGINES, LANGUAGE_INFO, LAYERS, models_dir
 from seamless_driver.paths import ROOT
 
-BASE_DIR = Path(__file__).resolve().parent  # los workers están aquí
-
-LANG_SHORT = {
-    "spa": "es",
-    "es": "es",
-    "eng": "en",
-    "en": "en",
-}
-PAIR_MODELS = {
-    ("es", "en"): "es-en",
-    ("en", "es"): "en-es",
-}
-
-REQUIRED_MODEL_FILES = (
-    "whisper-base/config.json",
-    "whisper-base/model.bin",
-    "whisper-base/tokenizer.json",
-    "whisper-base/vocabulary.txt",
-    "en-es/ct2/model.bin",
-    "en-es/ct2/config.json",
-    "en-es/ct2/shared_vocabulary.json",
-    "en-es/source.spm",
-    "en-es/target.spm",
-    "es-en/ct2/model.bin",
-    "es-en/ct2/config.json",
-    "es-en/ct2/shared_vocabulary.json",
-    "es-en/source.spm",
-    "es-en/target.spm",
-    "es_ES-sharvard-medium.onnx",
-    "es_ES-sharvard-medium.onnx.json",
-    "en_US-lessac-medium.onnx",
-    "en_US-lessac-medium.onnx.json",
-)
+BASE_DIR = Path(__file__).resolve().parent  # el worker está aquí
+TURN_TIMEOUT = 180.0
+FILE_TIMEOUT = 900.0
 
 
 class LocalPipelineError(RuntimeError):
-    """Error del motor rápido local (no instalado, caído o sin soporte)."""
+    """Un motor local no está instalado, no admite el idioma o ha fallado."""
 
 
 @dataclass
 class LocalTurn:
-    """Resultado de un turno traducido por el motor local."""
+    """Resultado de un turno traducido."""
 
     audio: bytes
-    audio_mime: str = "audio/wav"
     source_text: str = ""
     translated_text: str = ""
     latency_ms: int = 0
-    pipeline: str = "local"
-
-
-def normalize_language(code: str | None) -> str:
-    return LANG_SHORT.get(str(code or "").strip().lower(), "")
-
-
-def local_pair_supported(source_lang: str, target_lang: str) -> bool:
-    source = normalize_language(source_lang)
-    target = normalize_language(target_lang)
-    return (source, target) in PAIR_MODELS
-
-
-def local_pair_name(source_lang: str, target_lang: str) -> str | None:
-    return PAIR_MODELS.get(
-        (normalize_language(source_lang), normalize_language(target_lang))
-    )
-
-
-def models_dir() -> Path:
-    override = os.environ.get("SEAMLESS_DRIVER_MODELS")
-    if override:
-        return Path(override).expanduser()
-    local = ROOT / "models"
-    if local.is_dir():
-        return local
-    xdg = Path(os.environ.get("XDG_DATA_HOME", "~/.local/share")).expanduser()
-    return xdg / "seamless-driver" / "models"
+    engines: str = ""
+    warnings: list[str] = field(default_factory=list)
 
 
 def venv_python(env: Path) -> Path:
@@ -121,35 +67,112 @@ def worker_script() -> Path:
     return BASE_DIR / "local_worker.py"
 
 
-def status() -> dict[str, Any]:
-    """Estado instalable del motor rápido local (sin cargar modelos)."""
+_present: tuple[Path | None, float, set[str]] = (None, 0.0, set())
+
+
+def present() -> set[str]:
+    """Modelos instalados. El panel lo pide dos veces por segundo: se guarda un momento."""
+    global _present
     directory = models_dir()
-    interpreter = python_bin()
-    worker = worker_script()
-    missing = [
-        relative
-        for relative in REQUIRED_MODEL_FILES
-        if not (directory / relative).is_file()
-    ]
-    problems: list[str] = []
-    if not worker.is_file():
-        problems.append(f"falta {worker.name}")
-    if not interpreter.is_file():
-        problems.append("falta el entorno privado venv")
-    if missing:
-        problems.append(f"faltan {len(missing)} archivos de modelos")
-    available = not problems
-    if available:
-        message = "Whisper base + Opus-MT es↔en + Piper están disponibles sin conexión."
-    else:
-        message = "; ".join(problems)
+    if _present[0] != directory or time.monotonic() - _present[1] > 3:
+        _present = (directory, time.monotonic(), catalog.installed(directory))
+    return _present[2]
+
+
+def ready_languages() -> list[str]:
+    return catalog.ready_languages(present())
+
+
+def installed_engines() -> list[str]:
+    """Motores con algún modelo instalado."""
+    names = {name.split("/")[0] for name in present()}
+    return [engine for layer in ENGINES.values() for engine in layer if engine in names]
+
+
+def voice_for(cfg: dict[str, Any], language: str) -> str:
+    """Voz elegida para el lado que oye ese idioma."""
+    code = catalog.language_code(language)
+    return cfg["voice_a"] if code == cfg["language_a"] else cfg["voice_b"] if code == cfg["language_b"] else ""
+
+
+def _short(language: str) -> str:
+    code = catalog.short_code(language)
+    if not code:
+        raise LocalPipelineError(f"El idioma «{language}» no está entre los admitidos.")
+    return code
+
+
+def plan(cfg: dict[str, Any], source: str, target: str, layers: tuple[str, ...] = tuple(LAYERS)) -> dict[str, str]:
+    """Motor de cada capa para un par de idiomas, según los ajustes y lo instalado."""
+    source, target = _short(source), _short(target)
+    chosen = {"source": source, "target": target}
+    for layer in layers:
+        if layer == "mt" and source == target:
+            continue
+        engine = catalog.pick(layer, cfg[f"{layer}_engine"], source, target, present())
+        if not engine:
+            codes = ",".join(dict.fromkeys(catalog.language_code(code) for code in (source, target)))
+            names = " → ".join(LANGUAGE_INFO[code].name.lower() for code in codes.split(","))
+            raise LocalPipelineError(
+                f"Falta un modelo de {LAYERS[layer].lower()} para {names}. "
+                f"Repite la instalación con --languages {codes}.")
+        chosen[layer] = engine
+    return chosen
+
+
+def engine_names(chosen: dict[str, str]) -> str:
+    return " · ".join(ENGINES[layer][chosen[layer]].name for layer in LAYERS if layer in chosen)
+
+
+def clone_profile(cfg: dict[str, Any], target: str) -> dict[str, str] | None:
+    """Datos para imitar la voz del usuario, o None si no se puede en ese idioma."""
+    language = catalog.short_code(cfg["language_a"])
+    if not (cfg["voice_clone"] and cfg["voice_reference"] and cfg["voice_transcript"]):
+        return None
+    for code in (language, catalog.short_code(target)):
+        names = catalog.needed("tts", "neutts", code, code)
+        if not names or not present().issuperset(names):
+            return None
+    return {"path": cfg["voice_reference"], "transcript": cfg["voice_transcript"], "language": language}
+
+
+def validate_reference(filename: str) -> Path:
+    path = Path(filename).expanduser()
+    if not filename or not path.is_file():
+        raise ValueError("Selecciona un archivo WAV con tu voz en Ajustes.")
+    try:
+        with wave.open(str(path), "rb") as wav:
+            duration = wav.getnframes() / wav.getframerate()
+    except (wave.Error, EOFError, ZeroDivisionError) as exc:
+        raise ValueError("El archivo no es un WAV PCM válido.") from exc
+    if not 3 <= duration <= 20:
+        raise ValueError("La grabación debe durar entre 3 y 20 segundos (mejor, de 5 a 8).")
+    return path.resolve()
+
+
+def installation_problem() -> str:
+    if not python_bin().is_file():
+        return "Falta el entorno de los motores (venv). Repite la instalación."
+    return ""
+
+
+def status(cfg: dict[str, Any]) -> dict[str, Any]:
+    """Qué hay instalado y qué motores se usarán en cada sentido, sin cargar modelos."""
+    problem = installation_problem()
+    active: dict[str, str] = {}
+    if not problem:
+        try:
+            for side, pair in (("a", ("language_a", "language_b")), ("b", ("language_b", "language_a"))):
+                active[side] = engine_names(plan(cfg, *(cfg[key] for key in pair)))
+        except LocalPipelineError as exc:
+            problem = str(exc)
     return {
-        "available": available,
-        "message": message,
-        "models_dir": str(directory),
-        "python": str(interpreter),
-        "pairs": ["spa->eng", "eng->spa"],
-        "languages": ["es", "en"],
+        "available": not problem,
+        "message": problem,
+        "active": active,
+        "installed": installed_engines(),
+        "languages": ready_languages(),
+        "models_dir": str(models_dir()),
     }
 
 
@@ -165,9 +188,6 @@ class LocalPipeline:
         self._models_dir = models_dir()
         self._python_bin = python_bin()
         self._script = worker_script()
-
-    def installation_status(self):
-        return status()
 
     def _close_locked(self) -> None:
         proc = self._proc
@@ -219,11 +239,9 @@ class LocalPipeline:
             return proc
         if proc is not None:
             self._close_locked()
-        info = self.installation_status()
-        if not info["available"]:
-            raise LocalPipelineError(
-                "El motor rápido local no está instalado: " + str(info["message"])
-            )
+        problem = installation_problem()
+        if problem:
+            raise LocalPipelineError(problem)
         command = [
             str(self._python_bin),
             str(self._script),
@@ -241,7 +259,7 @@ class LocalPipeline:
             )
         except OSError as exc:
             raise LocalPipelineError(
-                f"No se pudo iniciar el motor rápido local: {exc}"
+                f"No se pudo iniciar el motor local: {exc}"
             ) from exc
         self._proc = proc
         self._buffer = b""
@@ -272,7 +290,7 @@ class LocalPipeline:
         self, proc: subprocess.Popen[bytes], timeout: float
     ) -> dict[str, Any]:
         if proc.stdout is None:
-            raise LocalPipelineError("El motor rápido local no tiene salida estándar.")
+            raise LocalPipelineError("El motor local no tiene salida estándar.")
         chunks = self._output_locked(proc)
         deadline = time.monotonic() + max(0.1, timeout)
         while True:
@@ -284,32 +302,32 @@ class LocalPipeline:
                     payload = json.loads(raw.decode("utf-8"))
                 except (UnicodeDecodeError, json.JSONDecodeError) as exc:
                     raise LocalPipelineError(
-                        "El motor rápido local devolvió una respuesta inválida."
+                        "El motor local devolvió una respuesta inválida."
                     ) from exc
                 if not isinstance(payload, dict):
                     raise LocalPipelineError(
-                        "El motor rápido local devolvió una respuesta inesperada."
+                        "El motor local devolvió una respuesta inesperada."
                     )
                 return payload
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 self._close_locked()
                 raise LocalPipelineError(
-                    "El motor rápido local tardó demasiado en responder."
+                    "El motor local tardó demasiado en responder."
                 )
             try:
                 chunk = chunks.get(timeout=remaining)
             except queue.Empty:
                 self._close_locked()
                 raise LocalPipelineError(
-                    "El motor rápido local tardó demasiado en responder."
+                    "El motor local tardó demasiado en responder."
                 ) from None
             if not chunk:
                 code = proc.poll()
                 self._close_locked()
                 detail = f" (código {code})" if code is not None else ""
                 raise LocalPipelineError(
-                    "El motor rápido local terminó inesperadamente"
+                    "El motor local terminó inesperadamente"
                     + detail
                     + ". Revisa la instalación de modelos y dependencias."
                 )
@@ -320,7 +338,7 @@ class LocalPipeline:
             proc = self._ensure_started_locked()
             if proc.stdin is None:
                 self._close_locked()
-                raise LocalPipelineError("El motor rápido local no acepta peticiones.")
+                raise LocalPipelineError("El motor local no acepta peticiones.")
             try:
                 proc.stdin.write(
                     json.dumps(payload, ensure_ascii=False).encode("utf-8") + b"\n"
@@ -329,7 +347,7 @@ class LocalPipeline:
             except (BrokenPipeError, OSError) as exc:
                 self._close_locked()
                 raise LocalPipelineError(
-                    f"No se pudo enviar la petición al motor rápido local: {exc}"
+                    f"No se pudo enviar la petición al motor local: {exc}"
                 ) from exc
             try:
                 deadline = time.monotonic() + timeout
@@ -355,82 +373,91 @@ class LocalPipeline:
             raise LocalPipelineError(str(error))
         return response
 
-    def status(self, *, timeout: float = 15.0) -> dict[str, Any]:
+    def ping(self, *, timeout: float = 15.0) -> dict[str, Any]:
         return self._request({"cmd": "ping"}, timeout=timeout)
 
-    def warmup(self, *, timeout: float = 120.0) -> dict[str, Any]:
-        return self._request({"cmd": "warmup"}, timeout=timeout)
+    def check(self, cfg: dict[str, Any]) -> None:
+        """Lanza un error claro si falta algo para traducir en los dos sentidos."""
+        info = status(cfg)
+        if not info["available"]:
+            raise LocalPipelineError(info["message"])
 
-    def translate_only(self, audio, *, source_lang, target_lang, timeout=120):
-        return self._request({
-            "cmd": "translate", "audio_base64": base64.b64encode(audio).decode("ascii"),
-            "source_lang": source_lang, "target_lang": target_lang,
-        }, timeout=timeout)
+    def warmup(self, cfg: dict[str, Any], *, timeout: float = 300.0) -> None:
+        for pair in (("language_a", "language_b"), ("language_b", "language_a")):
+            self._request({"cmd": "warmup", **plan(cfg, *(cfg[key] for key in pair))}, timeout=timeout)
 
-    def synthesize(self, text, *, target_lang, timeout=120):
-        response = self._request({
-            "cmd": "synthesize", "text": text, "target_lang": target_lang,
-        }, timeout=timeout)
+    def transcribe(self, audio: bytes, *, language: str, cfg: dict[str, Any], timeout: float = FILE_TIMEOUT) -> str:
+        return str(self._request({
+            "cmd": "transcribe", "audio_base64": base64.b64encode(audio).decode("ascii"),
+            "vocabulary": cfg["vocabulary"], **plan(cfg, language, language, ("asr",)),
+        }, timeout=timeout).get("source_text") or "")
+
+    def translate(self, text: str, *, source_lang: str, target_lang: str, cfg: dict[str, Any],
+                  timeout: float = FILE_TIMEOUT) -> tuple[str, str]:
+        """Devuelve la traducción y el motor usado."""
+        chosen = plan(cfg, source_lang, target_lang, ("mt",))
+        reply = self._request({"cmd": "translate", "text": text, **chosen}, timeout=timeout)
+        return str(reply.get("translated_text") or ""), engine_names(chosen)
+
+    def synthesize(self, text: str, *, language: str, cfg: dict[str, Any],
+                   timeout: float = FILE_TIMEOUT) -> tuple[bytes, str]:
+        """Devuelve el WAV y el motor usado."""
+        chosen = plan(cfg, language, language, ("tts",))
+        reply = self._request({"cmd": "synthesize", "text": text, "voice": voice_for(cfg, language), **chosen}, timeout=timeout)
+        return self._audio(reply), engine_names(chosen)
+
+    @staticmethod
+    def _audio(reply: dict[str, Any]) -> bytes:
         try:
-            audio = base64.b64decode(response["audio_base64"], validate=True)
-        except (KeyError, ValueError) as exc:
-            raise LocalPipelineError("Respuesta de síntesis inválida.") from exc
-        if not audio:
-            raise LocalPipelineError("La síntesis devolvió audio vacío.")
-        return audio
+            return base64.b64decode(reply.get("audio_base64") or "", validate=True)
+        except ValueError as exc:
+            raise LocalPipelineError("El motor local devolvió audio inválido.") from exc
 
-    def converse(
-        self,
-        audio: bytes,
-        *,
-        source_lang: str,
-        target_lang: str,
-        filename: str = "turno.wav",
-        timeout: float = 120.0,
-        on_audio=None,
-    ) -> LocalTurn:
+    def converse(self, audio: bytes, *, source_lang: str, target_lang: str, cfg: dict[str, Any],
+                 clone: bool = False, on_audio=None, timeout: float = TURN_TIMEOUT) -> LocalTurn:
+        """Voz a voz: reconoce, traduce y pronuncia. ``clone`` imita la voz del usuario."""
         if not audio:
             raise LocalPipelineError("El audio está vacío.")
-        if not local_pair_supported(source_lang, target_lang):
-            raise LocalPipelineError(
-                "El motor rápido local solo cubre español ↔ inglés; "
-                "se usará SeamlessM4T si está disponible."
-            )
-        started = time.monotonic()
-        chunks = []
-        def emit(chunk):
-            chunks.append(chunk)
+        chosen = plan(cfg, source_lang, target_lang)
+        request = {
+            "cmd": "converse", "audio_base64": base64.b64encode(audio).decode("ascii"),
+            "vocabulary": cfg["vocabulary"], "voice": voice_for(cfg, target_lang),
+            "stream": on_audio is not None, **chosen,
+        }
+        emitted = False
+
+        def emit(chunk: bytes) -> None:
+            nonlocal emitted
+            emitted = True
             on_audio(chunk)
-        response = self._request(
-            {
-                "cmd": "converse",
-                "audio_base64": base64.b64encode(audio).decode("ascii"),
-                "source_lang": normalize_language(source_lang),
-                "target_lang": normalize_language(target_lang),
-                "filename": filename,
-                "stream": on_audio is not None,
-            },
-            timeout=timeout,
-            on_audio=emit if on_audio is not None else None,
-        )
+
+        warnings: list[str] = []
+        profile = clone_profile(cfg, target_lang) if clone else None
+        send = {"timeout": timeout, "on_audio": emit if on_audio is not None else None}
+        started = time.monotonic()
         try:
-            translated_audio = base64.b64decode(response.get("audio_base64") or "", validate=True)
-        except Exception as exc:
-            raise LocalPipelineError(
-                "El motor rápido local devolvió audio inválido."
-            ) from exc
-        if not translated_audio and not chunks:
-            raise LocalPipelineError("El motor rápido local devolvió audio vacío.")
-        latency = response.get("latency_ms")
-        if not isinstance(latency, int):
-            latency = round((time.monotonic() - started) * 1000)
+            if profile:
+                chosen = {**chosen, "tts": "neutts"}
+                reply = self._request({**request, "tts": "neutts", "clone": profile}, **send)
+            else:
+                reply = self._request(request, **send)
+        except LocalPipelineError as exc:
+            if not profile or emitted:
+                raise
+            # Un fallo al imitar la voz no pierde el turno.
+            warnings.append(f"No se pudo usar tu voz: {exc}")
+            chosen = plan(cfg, source_lang, target_lang)
+            reply = self._request(request, **send)
+        speech = self._audio(reply)
+        if not speech and not emitted:
+            raise LocalPipelineError("El motor local devolvió audio vacío.")
         return LocalTurn(
-            audio=translated_audio,
-            audio_mime=str(response.get("audio_mime") or "audio/wav"),
-            source_text=str(response.get("source_text") or "").strip(),
-            translated_text=str(response.get("translated_text") or "").strip(),
-            latency_ms=latency,
-            pipeline="local",
+            audio=speech,
+            source_text=str(reply.get("source_text") or ""),
+            translated_text=str(reply.get("translated_text") or ""),
+            latency_ms=round((time.monotonic() - started) * 1000),
+            engines=engine_names(chosen),
+            warnings=warnings,
         )
 
 

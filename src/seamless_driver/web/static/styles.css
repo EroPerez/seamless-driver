@@ -152,16 +152,24 @@ button.row-item:hover, label.row-item:hover { background: rgba(127,127,127,.05);
 .icon-flat { width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 9px; background: none; }
 .spin-value { width: 64px; border: 0; background: none; text-align: right; font-feature-settings: "tnum"; }
 .round { width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 999px; background: var(--button); flex: none; }
-auto-combo { display: flex; align-items: center; position: relative; }
-auto-combo > input { width: 100%; min-width: 0; text-overflow: ellipsis; }
-.combo-arrow { position: absolute; right: 8px; display: flex; pointer-events: none; }
-.combo > input { border: 0; background: none; padding: 4px 24px 4px 6px; text-align: right; }
-.combo .combo-arrow { right: 2px; }
-.field-combo > input { padding-right: 28px !important; }
-.combo-list { position: absolute; top: calc(100% + 4px); right: 0; z-index: 25; min-width: 100%; display: flex; align-items: center; gap: 2px; padding: 6px; background: var(--popover); border-radius: 12px; box-shadow: 0 2px 14px 3px rgba(0,0,0,.12), 0 0 0 1px var(--border); white-space: nowrap; }
-.combo-list button { border: 0; border-radius: 9px; background: none; padding: 7px 10px; display: flex; }
-.combo-list button:hover, .combo-option { background: var(--button); }
-.combo-option { flex: 1; }
+auto-combo { display: flex; min-width: 0; }
+.combo-button { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; border: 0; border-radius: 9px; background: none; }
+.combo-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.combo .combo-button { padding: 7px 8px; text-align: right; }
+.combo .combo-button:hover, .combo .combo-button[aria-expanded="true"] { background: var(--button); }
+.field-combo .combo-button { min-height: 34px; padding: 6px 10px; background: var(--button); text-align: left; }
+.field-combo .combo-button:hover { background: var(--button-hover); }
+.combo-panel { position: fixed; margin: 0; padding: 6px; border: 0; color: var(--fg); background: var(--popover); border-radius: 15px; box-shadow: 0 2px 14px 3px rgba(0,0,0,.14), 0 0 0 1px var(--border); }
+.combo-panel:popover-open { display: flex; flex-direction: column; gap: 6px; }
+.combo-search { flex: none; width: 100%; padding: 8px 10px; border: 0; border-radius: 9px; background: var(--button); }
+.combo-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; outline: none; }
+.combo-option { display: flex; align-items: center; gap: 12px; min-height: 36px; padding: 8px 10px; border-radius: 9px; cursor: pointer; }
+.combo-option span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.combo-option .sym { visibility: hidden; color: var(--accent-fg); }
+.combo-option.is-active { background: var(--button); }
+.combo-option[aria-selected="true"] { font-weight: 700; }
+.combo-option[aria-selected="true"] .sym { visibility: visible; }
+.combo-empty { padding: 18px 10px; text-align: center; }
 .row-icon { opacity: .7; }
 .popover button { display: flex !important; align-items: center; gap: 10px; }
 .section-title { display: flex; align-items: center; gap: 8px; }
@@ -170,8 +178,6 @@ auto-combo > input { width: 100%; min-width: 0; text-overflow: ellipsis; }
 .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,.2); transition: left .15s; }
 .switch:checked { background: var(--accent); }
 .switch:checked::after { left: 23px; }
-.expander-body { background: rgba(127,127,127,.04); border-top: 1px solid var(--border); }
-.expander-body > :not(:first-child) { border-top: 1px solid var(--border); }
 
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 30; max-width: min(560px, 92%); padding: 10px 18px; border-radius: 999px; background: rgba(34,34,38,.95); color: #fff; }
 dialog { width: min(360px, 92vw); border: 1px solid var(--border); border-radius: 15px; background: var(--popover); color: var(--fg); text-align: center; padding: 24px; }

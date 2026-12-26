@@ -36,32 +36,28 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 from seamless_driver.paths import PACKAGE, ROOT
 from seamless_driver import i18n
-from seamless_driver.desktop.combo import AutoComboRow
+from seamless_driver.desktop.combo import CSS as COMBO_CSS, AutoComboRow
 from seamless_driver.i18n import ICONS, UI_LANGUAGES, _
-from seamless_driver.core.client import (  # noqa: E402
+from seamless_driver.core.config import (  # noqa: E402
     ConfigStore,
     caption_groups,
     caption_text,
-    ENDPOINT_FORMATS,
-    ENDPOINT_NAMES,
-    ENDPOINT_PRESETS,
-    FORMAT_NAMES,
     LANG_NAMES_ES,
     LANGUAGES,
-    clean_endpoint_url,
-    resolve_endpoint_url,
 )
+from seamless_driver.engines import local
+from seamless_driver.engines.catalog import ENGINES, LANGUAGE_INFO, NEUTTS_VOICES
 
 # Antes que las constantes del módulo: sus textos se traducen al importarlo.
 try:
-    i18n.set_language(ConfigStore().get()["ui_language"])
+    _saved = ConfigStore().get()
 except (OSError, ValueError):
-    i18n.set_language("auto")
+    _saved = {"ui_language": "auto", "language_a": "spa", "language_b": "eng"}
+i18n.set_language(_saved["ui_language"])
 LANG_NAMES = LANG_NAMES_ES if i18n.current() == "es" else LANGUAGES
-from seamless_driver.engines.local import local_pair_supported  # noqa: E402
 
 APP_ID = "io.github.seamlessdriver.App"
-VERSION = "2.1.0"
+VERSION = "3.0.0"
 DAEMON_HOST = "127.0.0.1"
 DAEMON_PORT = int(os.environ.get("SEAMLESS_DRIVER_DAEMON_PORT", "8766"))
 DAEMON_URL = f"http://{DAEMON_HOST}:{DAEMON_PORT}"
@@ -81,21 +77,17 @@ STATE_LABELS = {
 }
 TURN_STATUS_LABELS = {
     "processing": _("Procesando voz…"),
-    "subtitling": _("Generando subtítulos…"),
     "cancelled": _("Cancelado por interrupción"),
 }
 PILL_KINDS = ("ok", "warn", "error", "idle", "accent")
 DEVICE_ROW_NAMES = ("Seamless Driver Mic", "Seamless Driver Call")
 OVERLAP_OPTIONS = ["wait", "mix", "interrupt"]
-PIPELINE_OPTIONS = ("local", "s2st", "cascade")
-PIPELINE_LABELS = (
-    _("Rápido local · Whisper + Opus-MT + Piper"),
-    _("SeamlessM4T S2ST directo"),
-    _("SeamlessM4T en cascada"),
-)
 
+READY_LANGUAGES = local.ready_languages()
+# Los instalados y los ya elegidos; sin ninguno instalado, todos.
 LANG_OPTIONS: list[str] = sorted(
-    LANGUAGES.keys(), key=lambda code: LANG_NAMES.get(code, code).lower()
+    {*(READY_LANGUAGES or LANGUAGES), _saved["language_a"], _saved["language_b"]},
+    key=lambda code: LANG_NAMES[code].lower(),
 )
 
 CSS = """
@@ -350,8 +342,6 @@ class SeamlessDesktopApp(Adw.Application):
         self.state: dict[str, Any] | None = None
         self.config: dict[str, Any] = {}
         self.config_loaded = False
-        self.health: dict[str, Any] | None = None
-        self.health_checking = False
         self.daemon_connected = False
         self.daemon_error = ""
         self.last_devices: dict[str, list[dict[str, str]]] = {
@@ -381,7 +371,6 @@ class SeamlessDesktopApp(Adw.Application):
         self._last_bridge: dict[str, Any] = {}
 
         self._stop_event = threading.Event()
-        self._health_wake = threading.Event()
         self._daemon_lock = threading.Lock()
         self._spawned_proc: subprocess.Popen[bytes] | None = None
         self._next_daemon_attempt = 0.0
@@ -419,20 +408,16 @@ class SeamlessDesktopApp(Adw.Application):
             threading.Thread(
                 target=self._poll_loop, name="seamless-ui-poll", daemon=True
             ).start()
-            threading.Thread(
-                target=self._health_loop, name="seamless-ui-health", daemon=True
-            ).start()
 
     def _on_shutdown(self, _app: Adw.Application) -> None:
         if self.tools_window is not None:
             self.tools_window.shutdown()
         self._stop_event.set()
-        self._health_wake.set()
 
     def _build_css(self) -> None:
         provider = Gtk.CssProvider()
         try:
-            provider.load_from_string(CSS)
+            provider.load_from_string(CSS + COMBO_CSS)
         except GLib.Error as exc:  # pragma: no cover - solo si el tema falla
             print(f"[seamless-driver] aviso CSS: {exc}", file=sys.stderr)
             return
@@ -526,7 +511,6 @@ class SeamlessDesktopApp(Adw.Application):
         self._build_float_window()
         self._register_actions()
         self._apply_offline(_("Iniciando el servicio local…"))
-        self._render_health()
 
     def _add_icons(self, widget: Gtk.Widget) -> None:
         """Pone icono a las filas, botones y títulos que figuran en i18n.ICONS."""
@@ -606,9 +590,8 @@ class SeamlessDesktopApp(Adw.Application):
             version=VERSION,
             developer_name=_("Proyecto Seamless Driver"),
             comments=(
-                _("Puente de voz manos libres para llamadas remotas con SeamlessM4T. "
-                "Crea dispositivos virtuales de PipeWire y traduce la conversación "
-                "en ambos sentidos.")
+                _("Puente de voz manos libres para llamadas. Traduce la conversación en "
+                "ambos sentidos con modelos que funcionan en este equipo, sin conexión.")
             ),
             license_type=Gtk.License.MIT_X11,
         )
@@ -636,7 +619,7 @@ class SeamlessDesktopApp(Adw.Application):
             wrap=True,
             xalign=0.0,
         )
-        self.hero_api_label = _label(_("Servidores de voz: comprobando…"), css="muted", xalign=0.0)
+        self.hero_api_label = _label(_("Motores locales: comprobando…"), css="muted", wrap=True, xalign=0.0)
         hero_text.append(self.hero_title)
         hero_text.append(self.hero_desc)
         hero_text.append(self.hero_api_label)
@@ -860,11 +843,8 @@ class SeamlessDesktopApp(Adw.Application):
         self.sys_service_error.set_visible(False)
         service_card.append(self.sys_service_error)
         service_actions = _box(Gtk.Orientation.HORIZONTAL, 10)
-        self.check_health_button = Gtk.Button.new_with_label(_("Comprobar servidores"))
-        self.check_health_button.connect("clicked", self._on_check_health)
         self.refresh_devices_button = Gtk.Button.new_with_label(_("Actualizar dispositivos"))
         self.refresh_devices_button.connect("clicked", self._on_refresh_devices)
-        service_actions.append(self.check_health_button)
         service_actions.append(self.refresh_devices_button)
         service_card.append(service_actions)
         content.append(service_card)
@@ -899,35 +879,20 @@ class SeamlessDesktopApp(Adw.Application):
         content.append(virtual_card)
 
         local_card = _box(spacing=8, css="card")
-        local_card.append(_label(_("Motor rápido local"), css="section-title", xalign=0.0))
+        local_card.append(_label(_("Motores locales"), css="section-title", xalign=0.0))
         self.sys_local_label = _label(_("Comprobando…"), wrap=True, xalign=0.0)
         local_card.append(self.sys_local_label)
         local_card.append(
             _label(
-                _("Whisper base + Opus-MT es↔en + Piper instalados con la app. "
-                "Funciona sin conexión para español ↔ inglés; para otros idiomas "
-                "o si falla se usa SeamlessM4T si activas el respaldo."),
+                _("Todo se procesa en este equipo, sin conexión. Para añadir idiomas o "
+                "motores, repite la instalación; por ejemplo: "
+                "./install.sh --languages spa,eng,fra"),
                 css="muted",
                 wrap=True,
                 xalign=0.0,
             )
         )
         content.append(local_card)
-
-        api_card = _box(spacing=8, css="card")
-        api_card.append(_label(_("Servidores de voz"), css="section-title", xalign=0.0))
-        self.sys_health_label = _label(_("Comprobando…"), wrap=True, xalign=0.0)
-        api_card.append(self.sys_health_label)
-        api_card.append(
-            _label(
-                _("El modo rápido procesa la voz en este equipo. Las rutas SeamlessM4T "
-                "y el respaldo envían el audio a los endpoints configurados en Ajustes."),
-                css="muted",
-                wrap=True,
-                xalign=0.0,
-            )
-        )
-        content.append(api_card)
 
         physical_card = _box(spacing=8, css="card")
         physical_card.append(_label(_("Dispositivos físicos detectados"), css="section-title", xalign=0.0))
@@ -974,210 +939,105 @@ class SeamlessDesktopApp(Adw.Application):
         row.connect("notify::value", self._on_setting_changed)
         return row
 
-    def _build_endpoints_group(self) -> Adw.PreferencesGroup:
-        group = Adw.PreferencesGroup()
-        group.set_title(_("Endpoints por función"))
-        group.set_description(
-            _("Elige el servidor y el formato de cada función. La URL puede ser completa, "
-            "solo el servidor, o una ruta como /v1/translate; vacía usa el servidor principal.")
-        )
-        preset_row = Adw.ActionRow()
-        preset_row.set_title(_("Rellenar automáticamente"))
-        preset_row.set_subtitle(
-            _("Detecta lo que sirve Gufo (también con strix-serve) o vuelve al servidor principal.")
-        )
-        for label, handler in (
-            (_("Restablecer"), self._on_endpoints_reset),
-            (_("Detectar Gufo"), self._on_detect_gufo),
-        ):
-            button = Gtk.Button.new_with_label(label)
-            button.set_valign(Gtk.Align.CENTER)
-            button.connect("clicked", handler)
-            preset_row.add_suffix(button)
-        group.add(preset_row)
+    def _make_combo(self, title: str, subtitle: str, labels: list[str]) -> AutoComboRow:
+        row = AutoComboRow()
+        row.set_title(title)
+        row.set_subtitle(subtitle)
+        row.set_model(Gtk.StringList.new(labels))
+        row.connect("notify::selected", self._on_setting_changed)
+        return row
 
-        self.endpoint_rows: dict[str, dict[str, Any]] = {}
-        for op, formats in ENDPOINT_FORMATS.items():
-            expander = Adw.ExpanderRow()
-            expander.set_title(_(ENDPOINT_NAMES[op]))
-            expander.set_subtitle_lines(2)
-            url = Adw.EntryRow()
-            url.set_title(_("URL o ruta"))
-            fmt = AutoComboRow()
-            fmt.set_title(_("Formato de la petición"))
-            fmt.set_model(Gtk.StringList.new([_(FORMAT_NAMES[name]) for name in formats]))
-            model = Adw.EntryRow()
-            model.set_title(_("Modelo (vacío = el habitual del formato)"))
-            api_key = Adw.PasswordEntryRow()
-            api_key.set_title(_("Clave de API de este endpoint (opcional)"))
-            rows: dict[str, Any] = {
-                "expander": expander, "url": url, "format": fmt,
-                "model": model, "api_key": api_key,
-            }
-            if op == "tts":
-                voice = Adw.EntryRow()
-                voice.set_title(_("Voz (solo formatos Gufo y OpenAI)"))
-                rows["voice"] = voice
-            for key, row in rows.items():
-                if key == "expander":
-                    continue
-                row.connect(
-                    "notify::selected" if key == "format" else "changed",
-                    self._on_endpoint_changed,
-                )
-                expander.add_row(row)
-            self.endpoint_rows[op] = rows
-            group.add(expander)
+    def _build_engines_group(self) -> Adw.PreferencesGroup:
+        group = Adw.PreferencesGroup()
+        group.set_title(_("Motores"))
+        group.set_description(_(
+            "Todos funcionan en este equipo. Si el elegido no admite un idioma, se usa otro que esté instalado."))
+        self.engine_rows: dict[str, AutoComboRow] = {}
+        for layer, title in (("asr", _("Reconocimiento de voz")), ("mt", _("Traducción")), ("tts", _("Voz"))):
+            row = self._make_combo(title, "", [engine.name for engine in ENGINES[layer].values()])
+            row.connect("notify::selected", lambda *_args: self._render_choices())
+            self.engine_rows[layer] = row
+            group.add(row)
+        self.row_vocabulary = Adw.EntryRow()
+        self.row_vocabulary.set_title(_("Vocabulario para Whisper (nombres y marcas, separados por comas)"))
+        self.row_vocabulary.connect("changed", self._on_setting_changed)
+        group.add(self.row_vocabulary)
         return group
 
-    def _on_endpoint_changed(self, *_args: Any) -> None:
-        if self._loading:
+    def _chosen_engine(self, layer: str) -> str:
+        return list(ENGINES[layer])[self.engine_rows[layer].get_selected()]
+
+    def _render_choices(self) -> None:
+        """Explica el motor elegido y ofrece las voces de NeuTTS Mini de cada idioma."""
+        installed = local.installed_engines()
+        for layer, row in self.engine_rows.items():
+            engine = self._chosen_engine(layer)
+            about = _(ENGINES[layer][engine].about)
+            row.set_subtitle(about if engine in installed else f"{about} {_('No está instalado.')}")
+        if not hasattr(self, "voice_rows"):
             return
-        self._render_endpoint_rows()
-        self._schedule_save()
+        loading, self._loading = self._loading, True
+        for side, row in self.voice_rows.items():
+            language = self.row_lang_a if side == "a" else self.row_lang_b
+            short = LANGUAGE_INFO[LANG_OPTIONS[language.get_selected()]].short
+            current = self._chosen_voice(side)
+            values = ["", *(voice for voice, spoken in NEUTTS_VOICES.items() if spoken == short)]
+            self.voice_values[side] = values
+            row.set_model(Gtk.StringList.new([_("Automática"), *(voice.capitalize() for voice in values[1:])]))
+            row.set_selected(values.index(current) if current in values else 0)
+            row.set_visible(self._chosen_engine("tts") == "neutts" and len(values) > 1)
+        self._loading = loading
 
-    def _on_endpoints_reset(self, _button: Gtk.Button) -> None:
-        self._replace_endpoints(ENDPOINT_PRESETS["seamless"])
-
-    def _on_detect_gufo(self, button: Gtk.Button) -> None:
-        button.set_sensitive(False)
-
-        def success(result: dict[str, Any]) -> None:
-            button.set_sensitive(True)
-            if result.get("detected"):
-                self._replace_endpoints(result["endpoints"])
-            self._toast(str(result.get("message") or ""), 6)
-
-        def error(exc: Exception) -> None:
-            button.set_sensitive(True)
-            self._toast(_('No se pudo buscar Gufo: {0}', exc), 5)
-
-        self._run_async(
-            lambda: self.client.request("GET", "/api/endpoints/gufo", timeout=6.0),
-            success,
-            error,
-        )
-
-    def _replace_endpoints(self, endpoints: dict[str, Any]) -> None:
-        self._loading = True
-        try:
-            self._load_endpoints(endpoints)
-        finally:
-            self._loading = False
-        self._schedule_save()
-
-    def _load_endpoints(self, endpoints: dict[str, Any]) -> None:
-        for op, rows in self.endpoint_rows.items():
-            entry = endpoints.get(op) or {}
-            for key, row in rows.items():
-                if key == "format":
-                    formats = list(ENDPOINT_FORMATS[op])
-                    name = entry.get("format")
-                    row.set_selected(formats.index(name) if name in formats else 0)
-                elif key != "expander":
-                    row.set_text(str(entry.get(key) or ""))
-        self._render_endpoint_rows()
-
-    @staticmethod
-    def _checked_url(row: Adw.EntryRow, previous: str, *, allow_path: bool = True) -> str:
-        """Marca una URL a medio escribir y conserva la última válida."""
-        text = row.get_text().strip()
-        try:
-            value = clean_endpoint_url(text)
-            if not allow_path and not value.startswith("http"):
-                raise ValueError
-        except ValueError:
-            row.add_css_class("error")
-            return previous
-        row.remove_css_class("error")
-        return value
-
-    def _collect_endpoints(self) -> dict[str, dict[str, str]]:
-        saved = self.config.get("endpoints") or {}
-        result: dict[str, dict[str, str]] = {}
-        for op, rows in self.endpoint_rows.items():
-            entry = {
-                key: row.get_text().strip()
-                for key, row in rows.items()
-                if key not in ("expander", "format", "url")
-            }
-            formats = list(ENDPOINT_FORMATS[op])
-            entry["format"] = formats[min(rows["format"].get_selected(), len(formats) - 1)]
-            entry["url"] = self._checked_url(
-                rows["url"], str((saved.get(op) or {}).get("url") or "")
-            )
-            result[op] = entry
-        return result
-
-    def _render_endpoint_rows(self) -> None:
-        base_url = self._checked_url(
-            self.row_base_url, str(self.config.get("base_url") or ""), allow_path=False
-        ).rstrip("/")
-        for op, entry in self._collect_endpoints().items():
-            rows = self.endpoint_rows[op]
-            url = resolve_endpoint_url(base_url, op, entry)
-            rows["expander"].set_subtitle(
-                GLib.markup_escape_text(f"{url} · {_(FORMAT_NAMES[entry['format']])}")
-            )
+    def _chosen_voice(self, side: str) -> str:
+        return self.voice_values[side][self.voice_rows[side].get_selected()]
 
     def _build_settings_page(self) -> Gtk.Widget:
         self._loading = True
         page = Adw.PreferencesPage()
 
-        # Servidor
-        server_group = Adw.PreferencesGroup()
-        server_group.set_title(_("Servidor principal"))
-        server_group.set_description(
-            _("Se usa en todas las funciones que no tengan un endpoint propio más abajo.")
-        )
-        self.row_base_url = Adw.EntryRow()
-        self.row_base_url.set_title(_("URL base"))
-        self.row_base_url.set_text("http://127.0.0.1:8081")
-        self.row_base_url.connect("changed", self._on_endpoint_changed)
-        self.row_api_key = Adw.PasswordEntryRow()
-        self.row_api_key.set_title(_("Clave de API (opcional)"))
-        self.row_api_key.connect("changed", self._on_setting_changed)
-        self.row_timeout = self._make_spin(
-            _("Tiempo de espera"), _("Segundos máximos por petición a la API."), 5, 600, 5
-        )
-        server_group.add(self.row_base_url)
-        server_group.add(self.row_api_key)
-        server_group.add(self.row_timeout)
-        page.add(server_group)
-        page.add(self._build_endpoints_group())
+        page.add(self._build_engines_group())
 
         # Idiomas y voces
         lang_group = Adw.PreferencesGroup()
         lang_group.set_title(_("Idiomas y voces"))
-        lang_group.set_description(
-            _("El lado A eres tú y el lado B es la persona remota. Las voces van de 0 a 199.")
-        )
-        self.language_labels = [f"{_lang_label(code)}" for code in LANG_OPTIONS]
-        self._lang_model = Gtk.StringList.new(self.language_labels)
-        self.row_lang_a = AutoComboRow()
-        self.row_lang_a.set_title(_("Idioma del lado A (tú)"))
-        self.row_lang_a.set_model(self._lang_model)
-        self.row_lang_a.connect("notify::selected", self._on_setting_changed)
-        self.row_lang_b = AutoComboRow()
-        self.row_lang_b.set_title(_("Idioma del lado B (persona remota)"))
-        self.row_lang_b.set_model(self._lang_model)
-        self.row_lang_b.connect("notify::selected", self._on_setting_changed)
-        self.row_speaker_a = self._make_spin(
-            _("Voz del lado A"), _("Voz de SeamlessM4T; Piper usa una voz fija por idioma."), 0, 199, 1
-        )
-        self.row_speaker_b = self._make_spin(
-            _("Voz del lado B"), _("Voz de SeamlessM4T; Piper usa una voz fija por idioma."), 0, 199, 1
-        )
-        self._pipeline_labels = list(PIPELINE_LABELS)
-        self.row_pipeline = AutoComboRow()
-        self.row_pipeline.set_title(_("Ruta de traducción"))
-        self.row_pipeline.set_model(Gtk.StringList.new(self._pipeline_labels))
-        self.row_pipeline.connect("notify::selected", self._on_setting_changed)
-        lang_group.add(self.row_lang_a)
-        lang_group.add(self.row_lang_b)
-        lang_group.add(self.row_speaker_a)
-        lang_group.add(self.row_speaker_b)
-        lang_group.add(self.row_pipeline)
+        lang_group.set_description(_(
+            "El lado A eres tú y el lado B es la persona remota. "
+            "Para añadir idiomas repite la instalación con --languages."))
+        self.language_labels = [
+            _lang_label(code) if code in READY_LANGUAGES or not READY_LANGUAGES
+            else f"{_('{0} · no instalado', LANG_NAMES[code])} ({code})" for code in LANG_OPTIONS]
+        self.row_lang_a = self._make_combo(_("Idioma del lado A (tú)"), "", self.language_labels)
+        self.row_lang_b = self._make_combo(_("Idioma del lado B (persona remota)"), "", self.language_labels)
+        self.voice_values = {"a": [""], "b": [""]}
+        self.voice_rows = {
+            "a": self._make_combo(_("Voz del lado A"), _("Lee lo que oyes tú."), [_("Automática")]),
+            "b": self._make_combo(_("Voz del lado B"), _("Lee lo que oye la persona remota."), [_("Automática")]),
+        }
+        for row in (self.row_lang_a, self.row_lang_b):
+            row.connect("notify::selected", lambda *_args: self._render_choices())
+        self.row_voice_clone = Adw.SwitchRow()
+        self.row_voice_clone.set_title(_("Usar mi voz al traducir hacia la llamada"))
+        self.row_voice_clone.set_subtitle(
+            _("NeuTTS Mini imita tu voz a partir de una grabación. Solo la oye la persona "
+            "remota; si no es posible, se usa la voz normal."))
+        self.row_voice_clone.connect("notify::active", self._on_setting_changed)
+        self.row_voice_reference = Adw.ActionRow()
+        self.row_voice_reference.set_title(_("Grabación de referencia"))
+        self.row_voice_reference.set_subtitle(
+            _("WAV de 3 a 20 segundos, mejor de 5 a 8, en tu idioma y sin ruido."))
+        self.voice_reference_label = _label(_("Sin archivo"), css="muted")
+        self.voice_reference_label.set_valign(Gtk.Align.CENTER)
+        self.row_voice_reference.add_suffix(self.voice_reference_label)
+        choose_voice = Gtk.Button.new_with_label(_("Elegir WAV…"))
+        choose_voice.set_valign(Gtk.Align.CENTER)
+        choose_voice.connect("clicked", self._on_choose_voice)
+        self.row_voice_reference.add_suffix(choose_voice)
+        self.row_voice_transcript = Adw.EntryRow()
+        self.row_voice_transcript.set_title(_("Texto exacto de la grabación"))
+        self.row_voice_transcript.connect("changed", self._on_setting_changed)
+        for row in (self.row_lang_a, self.row_lang_b, *self.voice_rows.values(), self.row_voice_clone,
+                    self.row_voice_reference, self.row_voice_transcript):
+            lang_group.add(row)
         page.add(lang_group)
 
         # Puente y VAD
@@ -1189,7 +1049,7 @@ class SeamlessDesktopApp(Adw.Application):
         self.row_streaming = Adw.SwitchRow()
         self.row_streaming.set_title(_("Traducción por fragmentos"))
         self.row_streaming.set_subtitle(
-            _("Procesar mientras continúa la conversación. Compatible con local y SeamlessM4T.")
+            _("Procesar mientras continúa la conversación.")
         )
         self.row_streaming.connect("notify::active", self._on_setting_changed)
         self.row_stream_chunk = self._make_spin(
@@ -1201,25 +1061,7 @@ class SeamlessDesktopApp(Adw.Application):
             _("Pausa entre fragmentos"),
             _("Milisegundos de silencio para enviar antes del máximo."), 200, 1000, 50,
         )
-        self.row_voice_clone = Adw.SwitchRow()
-        self.row_voice_clone.set_title(_("Usar mi voz al traducir hacia la llamada"))
-        self.row_voice_clone.set_subtitle(
-            _("XTTS v2 con una grabación de referencia. Se aplica solo a lo que "
-            "escucha la persona remota; si falla, se usa la voz normal.")
-        )
-        self.row_voice_clone.connect("notify::active", self._on_setting_changed)
-        self.row_voice_reference = Adw.ActionRow()
-        self.row_voice_reference.set_title(_("Grabación de referencia"))
-        self.row_voice_reference.set_subtitle(_("WAV PCM 16 bits mono, entre 3 y 60 segundos."))
-        self.voice_reference_label = _label(_("Sin archivo"), css="muted")
-        self.voice_reference_label.set_valign(Gtk.Align.CENTER)
-        self.row_voice_reference.add_suffix(self.voice_reference_label)
-        choose_voice = Gtk.Button.new_with_label(_("Elegir WAV…"))
-        choose_voice.set_valign(Gtk.Align.CENTER)
-        choose_voice.connect("clicked", self._on_choose_voice)
-        self.row_voice_reference.add_suffix(choose_voice)
-        for row in (self.row_streaming, self.row_stream_chunk, self.row_stream_silence,
-                    self.row_voice_clone, self.row_voice_reference):
+        for row in (self.row_streaming, self.row_stream_chunk, self.row_stream_silence):
             bridge_group.add(row)
         self.row_overlap = AutoComboRow()
         self.row_overlap.set_title(_("Si habláis a la vez"))
@@ -1275,16 +1117,9 @@ class SeamlessDesktopApp(Adw.Application):
             30000,
             500,
         )
-        self.row_fallback = Adw.SwitchRow()
-        self.row_fallback.set_title(_("Respaldo con SeamlessM4T"))
-        self.row_fallback.set_subtitle(
-            _("Si la ruta rápida local falla o el idioma no es español ↔ inglés, "
-            "usar SeamlessM4T (S2ST y, si falla, cascada).")
-        )
-        self.row_fallback.connect("notify::active", self._on_setting_changed)
         self.row_subtitles = Adw.SwitchRow()
         self.row_subtitles.set_title(_("Generar subtítulos"))
-        self.row_subtitles.set_subtitle(_("Transcribir y traducir el texto tras cada turno."))
+        self.row_subtitles.set_subtitle(_("Mostrar el texto original y traducido de cada turno."))
         self.row_subtitles.connect("notify::active", self._on_setting_changed)
         self.row_auto_turn = Adw.SwitchRow()
         self.row_auto_turn.set_title(_("Turnos automáticos"))
@@ -1299,7 +1134,6 @@ class SeamlessDesktopApp(Adw.Application):
             self.row_silence,
             self.row_min_utterance,
             self.row_max_utterance,
-            self.row_fallback,
             self.row_subtitles,
             self.row_auto_turn,
         ):
@@ -1333,6 +1167,7 @@ class SeamlessDesktopApp(Adw.Application):
         status_group.add(status_row)
         page.add(status_group)
 
+        self._render_choices()
         self._loading = False
         return page
 
@@ -1439,20 +1274,6 @@ class SeamlessDesktopApp(Adw.Application):
                 GLib.idle_add(self._apply_offline, str(exc))
             self._stop_event.wait(0.4)
 
-    def _health_loop(self) -> None:
-        while not self._stop_event.is_set():
-            try:
-                result = self.client.request("GET", "/api/health", timeout=10.0)
-            except DaemonRequestError as exc:
-                result = {
-                    "ok": False,
-                    "error": str(exc),
-                    "base_url": self.config.get("base_url", ""),
-                }
-            GLib.idle_add(self._apply_health, result)
-            self._health_wake.wait(12.0)
-            self._health_wake.clear()
-
     # -- acciones --------------------------------------------------------------
 
     def _run_async(
@@ -1535,11 +1356,6 @@ class SeamlessDesktopApp(Adw.Application):
             error,
         )
 
-    def _on_check_health(self, *_args: Any) -> None:
-        self.health_checking = True
-        self._render_health()
-        self._health_wake.set()
-
     def _on_float_switch(self, row: Adw.SwitchRow, _pspec: Any) -> None:
         if self._loading_float:
             return
@@ -1566,10 +1382,9 @@ class SeamlessDesktopApp(Adw.Application):
             return
         self._loading = True
         try:
-            self.row_base_url.set_text(str(cfg.get("base_url") or ""))
-            self.row_api_key.set_text(str(cfg.get("api_key") or ""))
-            self._load_endpoints(cfg.get("endpoints") or {})
-            self.row_timeout.set_value(float(cfg.get("timeout_s", 120)))
+            for layer, row in self.engine_rows.items():
+                row.set_selected(list(ENGINES[layer]).index(cfg[f"{layer}_engine"]))
+            self.row_vocabulary.set_text(str(cfg.get("vocabulary") or ""))
             for row, code in (
                 (self.row_lang_a, str(cfg.get("language_a") or "spa")),
                 (self.row_lang_b, str(cfg.get("language_b") or "eng")),
@@ -1579,14 +1394,10 @@ class SeamlessDesktopApp(Adw.Application):
                 except ValueError:
                     index = 0
                 row.set_selected(index)
-            self.row_speaker_a.set_value(int(cfg.get("speaker_a", 0)))
-            self.row_speaker_b.set_value(int(cfg.get("speaker_b", 1)))
-            pipeline = str(cfg.get("pipeline") or "local")
-            try:
-                pipeline_index = PIPELINE_OPTIONS.index(pipeline)
-            except ValueError:
-                pipeline_index = 0
-            self.row_pipeline.set_selected(pipeline_index)
+            for side, row in self.voice_rows.items():
+                voice = str(cfg.get(f"voice_{side}") or "")
+                values = self.voice_values[side]
+                row.set_selected(values.index(voice) if voice in values else 0)
             self.row_ui_language.set_selected(
                 UI_LANGUAGES.index(cfg.get("ui_language", "auto")))
             self.row_vad.set_value(float(cfg.get("vad_threshold", 0.018)))
@@ -1605,9 +1416,9 @@ class SeamlessDesktopApp(Adw.Application):
             self.voice_reference_label.set_text(
                 Path(self._voice_reference).name if self._voice_reference else _("Sin archivo")
             )
+            self.row_voice_transcript.set_text(str(cfg.get("voice_transcript") or ""))
             self.row_min_utterance.set_value(int(cfg.get("min_utterance_ms", 350)))
             self.row_max_utterance.set_value(int(cfg.get("max_utterance_ms", 12000)))
-            self.row_fallback.set_active(bool(cfg.get("fallback", True)))
             self.row_subtitles.set_active(bool(cfg.get("subtitles", True)))
             self.row_auto_turn.set_active(bool(cfg.get("auto_turn", True)))
             self._rebuild_device_row(
@@ -1635,7 +1446,8 @@ class SeamlessDesktopApp(Adw.Application):
         row.set_selected(index)
 
     def _on_choose_voice(self, *_args: Any) -> None:
-        from seamless_driver.engines.xtts import validate_reference
+        from seamless_driver.desktop.tools import call
+
         dialog = Gtk.FileDialog(title=_("Elegir grabación de tu voz"))
         wav_filter = Gtk.FileFilter()
         wav_filter.set_name(_("Audio WAV"))
@@ -1654,14 +1466,18 @@ class SeamlessDesktopApp(Adw.Application):
             path = selected.get_path() if selected is not None else None
             if not path:
                 return
-            try:
-                validate_reference(path)
-            except ValueError as exc:
-                self._toast(str(exc))
-                return
-            self._voice_reference = path
-            self.voice_reference_label.set_text(Path(path).name)
-            self._schedule_save()
+
+            def saved(reply: tuple[bytes, dict]) -> None:
+                data = json.loads(reply[0])
+                self._voice_reference = data["path"]
+                self.voice_reference_label.set_text(Path(data["path"]).name)
+                self.row_voice_transcript.set_text(data["transcript"])
+                self._schedule_save()
+
+            # El servicio la comprueba, la copia y propone el texto.
+            self._run_async(
+                lambda: call(self.client.base_url, "/api/voice-reference", Path(path).read_bytes(), "audio/wav"),
+                saved, lambda exc: self._toast(str(exc)))
 
         dialog.open(self.window, None, chosen)
 
@@ -1678,28 +1494,18 @@ class SeamlessDesktopApp(Adw.Application):
 
     def _collect_config(self) -> dict[str, Any]:
         cfg = dict(self.config)
-        cfg["base_url"] = self._checked_url(
-            self.row_base_url, str(self.config.get("base_url") or ""), allow_path=False
-        )
-        cfg["endpoints"] = self._collect_endpoints()
-        cfg["api_key"] = self.row_api_key.get_text().strip()
-        cfg["timeout_s"] = int(round(self.row_timeout.get_value()))
+        for layer in ENGINES:
+            cfg[f"{layer}_engine"] = self._chosen_engine(layer)
+        cfg["vocabulary"] = self.row_vocabulary.get_text().strip()
         selected_a = self.row_lang_a.get_selected()
         selected_b = self.row_lang_b.get_selected()
         if 0 <= selected_a < len(LANG_OPTIONS):
             cfg["language_a"] = LANG_OPTIONS[selected_a]
         if 0 <= selected_b < len(LANG_OPTIONS):
             cfg["language_b"] = LANG_OPTIONS[selected_b]
-        cfg["speaker_a"] = int(round(self.row_speaker_a.get_value()))
-        cfg["speaker_b"] = int(round(self.row_speaker_b.get_value()))
-        selected_pipeline = self.row_pipeline.get_selected()
-        cfg["pipeline"] = (
-            PIPELINE_OPTIONS[selected_pipeline]
-            if 0 <= selected_pipeline < len(PIPELINE_OPTIONS)
-            else "local"
-        )
+        for side in ("a", "b"):
+            cfg[f"voice_{side}"] = self._chosen_voice(side)
         cfg["ui_language"] = UI_LANGUAGES[self.row_ui_language.get_selected()]
-        cfg["fallback"] = bool(self.row_fallback.get_active())
         cfg["subtitles"] = bool(self.row_subtitles.get_active())
         cfg["auto_turn"] = bool(self.row_auto_turn.get_active())
         cfg["vad_threshold"] = round(float(self.row_vad.get_value()), 4)
@@ -1713,6 +1519,7 @@ class SeamlessDesktopApp(Adw.Application):
         cfg["stream_silence_ms"] = int(round(self.row_stream_silence.get_value()))
         cfg["voice_clone"] = bool(self.row_voice_clone.get_active())
         cfg["voice_reference"] = getattr(self, "_voice_reference", "")
+        cfg["voice_transcript"] = self.row_voice_transcript.get_text().strip()
         cfg["min_utterance_ms"] = int(round(self.row_min_utterance.get_value()))
         cfg["max_utterance_ms"] = int(round(self.row_max_utterance.get_value()))
         mic_index = self.row_mic.get_selected()
@@ -1728,10 +1535,6 @@ class SeamlessDesktopApp(Adw.Application):
             else ""
         )
         return cfg
-
-    def _has_invalid_url(self) -> bool:
-        rows = [self.row_base_url, *(item["url"] for item in self.endpoint_rows.values())]
-        return any(row.has_css_class("error") for row in rows)
 
     def _save_config_debounced(self) -> bool:
         self._save_timeout_id = 0
@@ -1755,11 +1558,7 @@ class SeamlessDesktopApp(Adw.Application):
                 self.restart_requested = True
                 self.quit()
                 return
-            if self._has_invalid_url():
-                self._set_save_status(_("Hay una URL no válida sin guardar"), error=True)
-            else:
-                self._set_save_status(_("Guardado"))
-            self._health_wake.set()
+            self._set_save_status(_("Guardado"))
             if self.state is not None:
                 self._render_bridge(self._last_bridge, self.config)
                 self._render_config_dependent()
@@ -1871,7 +1670,6 @@ class SeamlessDesktopApp(Adw.Application):
     def _apply_state(self, state: dict[str, Any]) -> bool:
         if not isinstance(state, dict) or "bridge" not in state:
             return False
-        was_connected = self.daemon_connected
         self.state = state
         self.daemon_connected = True
         self.daemon_error = ""
@@ -1897,12 +1695,9 @@ class SeamlessDesktopApp(Adw.Application):
         self._render_system_devices(devices)
         self._render_virtual_status()
         self._render_status_pill()
-        if not was_connected:
-            self._health_wake.set()
         return False
 
     def _apply_offline(self, message: str) -> bool:
-        was_connected = self.daemon_connected
         self.daemon_connected = False
         self.daemon_error = message
         if self.window is None:
@@ -1912,7 +1707,7 @@ class SeamlessDesktopApp(Adw.Application):
         self.hero_desc.set_text(
             _("Iniciando o reconectando con el servicio local de Seamless Driver…")
         )
-        self.hero_api_label.set_text(_("Servidores de voz: sin comprobar"))
+        self.hero_api_label.set_text(_("Motores locales: sin comprobar"))
         self.hero_error_label.set_text("")
         self.hero_error_label.set_visible(False)
         self._set_button(self.bridge_button, _("Iniciar puente"), "media-playback-start-symbolic")
@@ -1939,63 +1734,13 @@ class SeamlessDesktopApp(Adw.Application):
             self.sys_outputs_label.set_text(_("Sin conexión"))
             if self.sys_local_label is not None:
                 self.sys_local_label.set_text(_("Sin conexión con el servicio local"))
-            self.check_health_button.set_sensitive(False)
             self.refresh_devices_button.set_sensitive(False)
         if self.float_window is not None and self._float_visible:
             self.float_window.hide()
             self._float_visible = False
-        if was_connected:
-            self.health = {"ok": False, "error": _("Servicio local sin conexión")}
-            self._render_health()
-        return False
-
-    def _apply_health(self, result: dict[str, Any]) -> bool:
-        self.health_checking = False
-        self.health = result if isinstance(result, dict) else {"ok": False, "error": _("Respuesta inválida")}
-        self._render_health()
-        self._render_status_pill()
-        if self.daemon_connected:
-            self.check_health_button.set_sensitive(True)
         return False
 
     # -- renderizado -----------------------------------------------------------
-
-    def _render_health(self) -> None:
-        if self.health_checking:
-            self.hero_api_label.set_text(_("Servidores de voz: comprobando…"))
-            self.sys_health_label.set_text(_("Comprobando conexión…"))
-            self.sys_health_label.remove_css_class("error-text")
-            return
-        health = self.health
-        if not self.daemon_connected and health is None:
-            self.hero_api_label.set_text(_("Servidores de voz: sin comprobar"))
-            if self.window:
-                self.sys_health_label.set_text(_("Sin conexión con el servicio local"))
-            return
-        if health is None:
-            self.hero_api_label.set_text(_("Servidores de voz: comprobando…"))
-            if self.window:
-                self.sys_health_label.set_text(_("Comprobando conexión…"))
-            return
-        if health.get("ok"):
-            data = health.get("health") or {}
-            model = data.get("model_name")
-            details = f" · {model} v{data.get('version') or '?'}" if model else ""
-            if data.get("model_loaded") is False:
-                details += _(" · modelo sin cargar")
-            self.hero_api_label.set_text(_('Servidores de voz: conectados{0}', details))
-            self.sys_health_label.remove_css_class("error-text")
-        else:
-            self.hero_api_label.set_text(_("Servidores de voz: hay endpoints sin conexión"))
-            self.sys_health_label.add_css_class("error-text")
-        lines = [
-            f"{_(item['name'])}: {_('conectado') if item.get('ok') else item.get('error') or _('sin respuesta')}"
-            f" · {item['url']}"
-            for item in health.get("endpoints") or []
-        ]
-        self.sys_health_label.set_text(
-            "\n".join(lines) or f"Sin conexión: {health.get('error') or _('sin respuesta')}"
-        )
 
     def _render_status_pill(self) -> None:
         if not self.daemon_connected:
@@ -2008,19 +1753,8 @@ class SeamlessDesktopApp(Adw.Application):
         if not self.virtual.get("ready"):
             self._set_pill(self.header_pill, _("Dispositivos pendientes"), "warn")
             return
-        local = (self.state or {}).get("local") or {}
-        local_ready = bool(local.get("available"))
-        if (
-            self.config.get("pipeline", "local") == "local"
-            and local_ready
-            and local_pair_supported(
-                self.config.get("language_a", ""), self.config.get("language_b", "")
-            )
-        ):
-            self._set_pill(self.header_pill, _("Listo"), "ok")
-            return
-        if self.health is not None and not self.health.get("ok"):
-            self._set_pill(self.header_pill, _("API sin conexión"), "warn")
+        if not ((self.state or {}).get("local") or {}).get("available"):
+            self._set_pill(self.header_pill, _("Faltan modelos"), "warn")
             return
         self._set_pill(self.header_pill, _("Listo"), "ok")
 
@@ -2149,7 +1883,6 @@ class SeamlessDesktopApp(Adw.Application):
         )
         self.sys_service_error.set_text("")
         self.sys_service_error.set_visible(False)
-        self.check_health_button.set_sensitive(True)
         self.refresh_devices_button.set_sensitive(True)
 
     def _render_local_status(self) -> None:
@@ -2159,18 +1892,19 @@ class SeamlessDesktopApp(Adw.Application):
         if not isinstance(local, dict):
             self.sys_local_label.set_text(_("Estado no disponible"))
             return
-        if local.get("available"):
-            self.sys_local_label.set_text(
-                _("Disponible sin conexión: Whisper base + Opus-MT es↔en + "
-                "Piper (español ↔ inglés).")
-            )
-            self.sys_local_label.remove_css_class("error-text")
-        else:
-            message = str(local.get("message") or _("no instalado"))
-            self.sys_local_label.set_text(
-                _('No disponible ({0}). Repite la instalación para repararlo.', message)
-            )
-            self.sys_local_label.add_css_class("error-text")
+        available = bool(local.get("available"))
+        engines = " / ".join(dict.fromkeys(local["active"].values()))
+        names = [engine.name for layer in ENGINES.values() for key, engine in layer.items()
+                 if key in local["installed"]]
+        lines = [_("En uso: {0}", engines) if available else str(local["message"])]
+        if names:
+            lines.append(_("Motores instalados: {0}", ", ".join(names)))
+        if local["languages"]:
+            lines.append(_("Idiomas instalados: {0}", ", ".join(sorted(LANG_NAMES[code] for code in local["languages"]))))
+        self.sys_local_label.set_text("\n".join(lines))
+        self.hero_api_label.set_text(_("Sin conexión: {0}", engines) if available else str(local["message"]))
+        for widget in (self.sys_local_label, self.hero_api_label):
+            (widget.remove_css_class if available else widget.add_css_class)("error-text")
 
     def _render_virtual_status(self) -> None:
         if not self.window:
@@ -2291,7 +2025,7 @@ class SeamlessDesktopApp(Adw.Application):
         error = str(turn.get("error") or "")
         translated = str(turn.get("translated_text") or "").strip()
         source_text = str(turn.get("source_text") or "").strip()
-        if status in ("processing", "subtitling", "cancelled") and not translated:
+        if status in ("processing", "cancelled") and not translated:
             card.append(_label(TURN_STATUS_LABELS.get(status, "Procesando…"), css="muted", wrap=True, xalign=0.0))
         elif translated:
             card.append(_label(translated, css="turn-translation", wrap=True, xalign=0.0))

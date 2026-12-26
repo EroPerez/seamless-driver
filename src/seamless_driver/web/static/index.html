@@ -134,7 +134,7 @@
             <div class="grow">
               <div class="hero-title" id="heroTitle">Puente detenido</div>
               <div class="muted" id="heroDesc">Inicia el puente para traducir tu voz y la de la persona remota.</div>
-              <div class="muted" id="heroApi">Servidores de voz: comprobando…</div>
+              <div class="muted" id="heroApi">Motores locales: comprobando…</div>
             </div>
             <button type="button" class="btn suggested pill-btn" id="bridgeBtn" disabled>Iniciar puente</button>
           </div>
@@ -212,8 +212,7 @@
           <div class="section-title">Servicio local</div>
           <div id="sysService">Sin conexión</div>
           <div class="error-text" id="sysServiceError" hidden></div>
-          <div class="row"><button type="button" class="btn" id="checkHealth">Comprobar servidores</button>
-            <button type="button" class="btn" id="refreshSystem">Actualizar dispositivos</button></div>
+          <div class="row"><button type="button" class="btn" id="refreshSystem">Actualizar dispositivos</button></div>
         </div>
         <div class="card compact">
           <div class="section-title" id="virtualTitle">Dispositivos virtuales de PipeWire</div>
@@ -224,14 +223,9 @@
           <div class="muted" id="virtualNames">Nombres internos: seamless_driver_call (salida) y seamless_driver_mic_sink / seamless_driver_mic (micrófono).</div>
         </div>
         <div class="card compact">
-          <div class="section-title">Motor rápido local</div>
-          <div id="sysLocal">Comprobando…</div>
-          <div class="muted">Whisper base + Opus-MT es↔en + Piper instalados con la app. Funciona sin conexión para español ↔ inglés; para otros idiomas o si falla se usa SeamlessM4T si activas el respaldo.</div>
-        </div>
-        <div class="card compact">
-          <div class="section-title">Servidores de voz</div>
-          <div class="pre" id="sysHealth">Comprobando…</div>
-          <div class="muted">El modo rápido procesa la voz en este equipo. Las rutas SeamlessM4T y el respaldo envían el audio a los endpoints configurados en Ajustes.</div>
+          <div class="section-title">Motores locales</div>
+          <div class="pre" id="sysLocal">Comprobando…</div>
+          <div class="muted">Todo se procesa en este equipo, sin conexión. Para añadir idiomas o motores, repite la instalación; por ejemplo: ./install.sh --languages spa,eng,fra</div>
         </div>
         <div class="card compact">
           <div class="section-title">Dispositivos físicos detectados</div>
@@ -355,7 +349,7 @@
               </li>
               <li class="route-node" id="routeS2st" data-state="idle">
                 <span class="route-num">3</span>
-                <div><strong>Traducción</strong><small id="routeS2stText">Rápido local</small></div>
+                <div><strong>Traducción</strong><small id="routeS2stText">Motores locales</small></div>
               </li>
               <li class="route-node" id="routeSpk" data-state="idle">
                 <span class="route-num">4</span>
@@ -365,9 +359,7 @@
             <dl class="route-stats">
               <div><dt>Turnos</dt><dd id="statTurns">0</dd></div>
               <div><dt>Última latencia</dt><dd id="statLatency">—</dd></div>
-              <div><dt>Modo</dt><dd id="statPipeline">Local</dd></div>
             </dl>
-            <p class="route-endpoint" id="routeEndpoint" title="URL configurada">http://127.0.0.1:8081</p>
           </aside>
         </div>
         <div class="browser-audio">
@@ -383,11 +375,7 @@
         <div class="panel-heading">
           <div>
             <h1>Traducción de texto</h1>
-            <p>Prueba T2TT con el endpoint simple o con el formato OpenAI Responses.</p>
-          </div>
-          <div class="segmented" role="group" aria-label="Endpoint de traducción">
-            <button type="button" class="seg-btn is-active" data-endpoint="translate">/v1/translate</button>
-            <button type="button" class="seg-btn" data-endpoint="responses">/v1/responses</button>
+            <p>Traduce un texto en este equipo con el motor elegido en Ajustes.</p>
           </div>
         </div>
 
@@ -424,7 +412,6 @@
             <output class="translation-output" id="textOutput" aria-live="polite">La traducción aparecerá aquí.</output>
             <div class="pane-foot">
               <div class="tts-inline">
-                <label>Voz <input id="textSpeaker" type="number" min="0" max="199" value="1" aria-label="Voz para sintetizar"></label>
                 <button class="ghost-btn" id="speakBtn" type="button" disabled>
                   <svg class="icon"><use href="#i-volume"></use></svg>
                   <span>Escuchar</span>
@@ -443,7 +430,7 @@
         <div class="panel-heading">
           <div>
             <h1>Archivos y voz</h1>
-            <p>Usa un audio existente con ASR o S2ST, o genera voz desde texto con T2ST.</p>
+            <p>Transcribe o traduce un audio que ya tengas, o convierte un texto en voz.</p>
           </div>
         </div>
 
@@ -458,7 +445,7 @@
             </label>
             <audio class="file-preview" id="filePreview" controls hidden></audio>
 
-            <div class="field-row three">
+            <div class="field-row">
               <label class="field">
                 <span>Idioma origen</span>
                 <auto-combo class="field-combo"><select id="voiceSource"></select></auto-combo>
@@ -466,10 +453,6 @@
               <label class="field">
                 <span>Idioma destino</span>
                 <auto-combo class="field-combo"><select id="voiceTarget"></select></auto-combo>
-              </label>
-              <label class="field">
-                <span>Voz destino</span>
-                <input id="voiceSpeaker" type="number" min="0" max="199" value="1">
               </label>
             </div>
 
@@ -480,13 +463,13 @@
               </button>
               <button class="primary-btn alt" id="s2stBtn" type="button" disabled>
                 <svg class="icon"><use href="#i-arrow"></use></svg>
-                <span>Traducir voz (S2ST)</span>
+                <span>Traducir voz</span>
               </button>
             </div>
 
             <div class="tool-result" id="voiceResult" hidden>
               <span class="result-label" id="voiceResultLabel">Resultado</span>
-              <p id="voiceResultText"></p>
+              <p id="voiceResultText" class="pre"></p>
               <audio id="voiceResultAudio" controls hidden></audio>
             </div>
           </section>
@@ -501,10 +484,6 @@
               <label class="field">
                 <span>Idioma</span>
                 <auto-combo class="field-combo"><select id="ttsLang"></select></auto-combo>
-              </label>
-              <label class="field">
-                <span>Voz (0–199)</span>
-                <input id="ttsSpeaker" type="number" min="0" max="199" value="0">
               </label>
             </div>
             <div class="button-row">
@@ -524,8 +503,8 @@
   <dialog id="aboutDialog">
     <img src="/icon.svg" alt="" width="96" height="96">
     <h2>Seamless Driver</h2>
-    <p>Versión 2.1.0</p>
-    <p class="muted">Puente de voz manos libres para llamadas remotas con SeamlessM4T. Traduce la conversación en ambos sentidos.</p>
+    <p>Versión 3.0.0</p>
+    <p class="muted">Puente de voz manos libres para llamadas. Traduce la conversación en ambos sentidos con modelos que funcionan en este equipo, sin conexión.</p>
     <p class="muted">Licencia MIT/X11. Tipografía Adwaita Sans (OFL) e iconos Adwaita de GNOME (LGPL-3.0 / CC BY-SA 3.0).</p>
     <form method="dialog"><button class="btn">Cerrar</button></form>
   </dialog>
