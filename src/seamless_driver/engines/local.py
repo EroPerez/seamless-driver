@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from seamless_driver.engines import catalog
+from seamless_driver.engines import catalog, polish
 from seamless_driver.engines.catalog import ENGINES, LANGUAGE_INFO, LAYERS, models_dir
 from seamless_driver.paths import ROOT
 
@@ -136,7 +136,20 @@ def plan(cfg: dict[str, Any], source: str, target: str, layers: tuple[str, ...] 
 
 
 def engine_names(chosen: dict[str, str]) -> str:
-    return " · ".join(ENGINES[layer][chosen[layer]].name for layer in LAYERS if layer in chosen)
+    names = [ENGINES[layer][chosen[layer]].name for layer in LAYERS if layer in chosen]
+    return " · ".join([*names, polish.NAME] if chosen.get("improve") else names)
+
+
+def improves(cfg: dict[str, Any], source: str, target: str) -> bool:
+    """Se pide mejorar la frase: solo tiene sentido si no se va a traducir."""
+    return bool(cfg["improve"]) and _short(source) == _short(target)
+
+
+def improve_problem(source: str) -> str:
+    """Por qué no se puede mejorar la frase en ese idioma; vacío si se puede."""
+    if _short(source) not in polish.LANGUAGES:
+        return "solo se puede en español e inglés."
+    return "" if polish.MODEL in present() else "falta su modelo; repite la instalación para descargarlo."
 
 
 def simultaneous_ready(cfg: dict[str, Any], source: str, target: str) -> bool:
@@ -424,7 +437,9 @@ class LocalPipeline:
 
     def warmup(self, cfg: dict[str, Any], *, timeout: float = 300.0) -> None:
         for pair in (("language_a", "language_b"), ("language_b", "language_a")):
-            self._request({"cmd": "warmup", **plan(cfg, *(cfg[key] for key in pair))}, timeout=timeout)
+            source, target = (cfg[key] for key in pair)
+            improve = improves(cfg, source, target) and not improve_problem(source)
+            self._request({"cmd": "warmup", "improve": improve, **plan(cfg, source, target)}, timeout=timeout)
 
     def transcribe(self, audio: bytes, *, language: str, cfg: dict[str, Any], timeout: float = FILE_TIMEOUT) -> str:
         return str(self._request({
@@ -465,8 +480,8 @@ class LocalPipeline:
         except ValueError as exc:
             raise LocalPipelineError("El motor local devolvió audio inválido.") from exc
 
-    def _voiced(self, request: dict[str, Any], chosen: dict[str, str], *, cfg: dict[str, Any], target_lang: str,
-                clone: bool, on_audio, timeout: float) -> tuple[dict[str, Any], list[str], dict[str, str], bool]:
+    def _voiced(self, request: dict[str, Any], chosen: dict[str, str], *, cfg: dict[str, Any], source_lang: str,
+                target_lang: str, clone: bool, improve: bool, on_audio, timeout: float) -> tuple[dict[str, Any], list[str], dict[str, str], bool]:
         """Envía una petición que acaba en voz, imitando la del usuario si se pide y se puede.
 
         Devuelve la respuesta, los avisos, los motores usados y si ya se entregó audio.
@@ -479,6 +494,12 @@ class LocalPipeline:
             on_audio(chunk)
 
         warnings: list[str] = []
+        if improve and improves(cfg, source_lang, target_lang):
+            problem = improve_problem(source_lang)
+            if problem:
+                warnings.append(f"No se mejora lo que dices: {problem}")
+            else:
+                request, chosen = {**request, "improve": True}, {**chosen, "improve": True}
         profile = None
         if clone and cfg["voice_clone"]:
             problem = clone_problem(cfg, target_lang)
@@ -500,6 +521,7 @@ class LocalPipeline:
 
     def follow(self, audio: bytes, *, source_lang: str, target_lang: str, cfg: dict[str, Any],
                state: dict[str, Any] | None, final: bool, min_words: int, on_audio, clone: bool = False,
+               improve: bool = False,
                speed: float = 1.0, timeout: float = TURN_TIMEOUT) -> LiveStep:
         """Traducción simultánea: ``audio`` es toda la frase abierta, que aún puede crecer."""
         chosen = plan(cfg, source_lang, target_lang)
@@ -507,7 +529,8 @@ class LocalPipeline:
                    "voice": voice_for(cfg, target_lang), "state": state, "final": final,
                    "min_words": min_words, "speed": speed, **chosen}
         reply, warnings, chosen, _emitted = self._voiced(
-            request, chosen, cfg=cfg, target_lang=target_lang, clone=clone, on_audio=on_audio, timeout=timeout)
+            request, chosen, cfg=cfg, source_lang=source_lang, target_lang=target_lang, clone=clone, improve=improve,
+            on_audio=on_audio, timeout=timeout)
         return LiveStep(
             source_text=str(reply.get("source_text") or ""), translated_text=str(reply.get("translated_text") or ""),
             closed=bool(reply.get("closed")), more=bool(reply.get("more")), cut_s=float(reply.get("cut_s") or 0),
@@ -515,8 +538,10 @@ class LocalPipeline:
 
     def converse(self, audio: bytes, *, source_lang: str, target_lang: str, cfg: dict[str, Any],
                  clone: bool = False, on_audio=None, timeout: float = TURN_TIMEOUT,
-                 prefix: str = "", partial: bool = False, speed: float = 1.0) -> LocalTurn:
+                 prefix: str = "", partial: bool = False, speed: float = 1.0, improve: bool = False) -> LocalTurn:
         """Voz a voz: reconoce, traduce y pronuncia. ``clone`` imita la voz del usuario.
+
+        ``improve`` corrige y reformula la frase si los dos idiomas son el mismo.
 
         Con ``partial`` la frase continúa en otro fragmento: solo se traduce lo que
         ya está completo y el resto vuelve en ``carry``, para pasarlo como ``prefix``.
@@ -531,7 +556,8 @@ class LocalPipeline:
         }
         started = time.monotonic()
         reply, warnings, chosen, emitted = self._voiced(
-            request, chosen, cfg=cfg, target_lang=target_lang, clone=clone, on_audio=on_audio, timeout=timeout)
+            request, chosen, cfg=cfg, source_lang=source_lang, target_lang=target_lang, clone=clone, improve=improve,
+            on_audio=on_audio, timeout=timeout)
         speech = self._audio(reply)
         if not speech and not emitted and reply.get("translated_text"):
             raise LocalPipelineError("El motor local devolvió audio vacío.")

@@ -993,7 +993,7 @@ class AudioBridge:
                 late = playback.backlog() if isinstance(playback, StreamingPlaybackWorker) else 0.0
                 result = self._pipeline().converse(
                     wav, source_lang=source_lang, target_lang=target_lang, cfg=cfg,
-                    clone=side == "a",  # tu voz solo se imita hacia la llamada
+                    clone=side == "a", improve=side == "a",  # solo cambia lo que dices tú
                     on_audio=emit if cfg.get("streaming", True) else None,
                     prefix=carry, partial=partial,
                     # Con retraso acumulado se habla algo más deprisa, sin que suene raro.
@@ -1114,7 +1114,8 @@ class AudioBridge:
             try:
                 step = self._pipeline().follow(
                     pcm16_to_wav(turn.audio), source_lang=source_lang, target_lang=target_lang, cfg=cfg,
-                    state=turn.state, final=final, clone=side == "a", on_audio=emit,
+                    state=turn.state, final=final, clone=side == "a", improve=side == "a",
+                    on_audio=emit,
                     min_words=LIVE_WORDS_AHEAD if backlog > LIVE_AHEAD_S else LIVE_WORDS,
                     speed=1 + min(0.2, max(0.0, backlog - 2) / 20),
                 )

@@ -62,13 +62,15 @@ def _sentence_end(words: list[str], stable: int, seconds: float, final: bool) ->
 
 
 def advance(words: list[str], times: list[float], seconds: float, state: dict[str, Any] | None, *,
-            final: bool, min_words: int, translate: Callable[[str, list[str]], list[str]]) -> dict[str, Any]:
+            final: bool, min_words: int, translate: Callable[[str, list[str]], list[str]],
+            whole: bool = False) -> dict[str, Any]:
     """Un paso sobre el audio de la frase abierta.
 
     ``translate(texto, dicho)`` devuelve las palabras de la traducción, que debe
     empezar por ``dicho``. El resultado trae ``say`` (lo nuevo que se puede
     pronunciar), ``closed`` si la frase terminó, ``cut_s`` (audio ya consumido) y
     ``state`` para el paso siguiente. ``more`` avisa de que queda otra frase.
+    Con ``whole`` no se dice nada hasta tener la frase completa.
     """
     state = state or {}
     spoken, before = list(state.get("spoken") or []), list(state.get("draft") or [])
@@ -81,7 +83,7 @@ def advance(words: list[str], times: list[float], seconds: float, state: dict[st
     end = _sentence_end(words, stable, seconds, final)
     closing = end is not None
     ready = words[:end + 1] if closing else words[:stable]
-    if not closing and len(ready) < MIN_SOURCE_WORDS:
+    if not closing and (whole or len(ready) < MIN_SOURCE_WORDS):
         return result
     text = " ".join(ready)
     draft = translate(text if closing else text.rstrip(".?!…,;:"), spoken)

@@ -2093,6 +2093,7 @@
       comboRow("language_b", t("Idioma del lado B (persona remota)"), "", languages, options),
       comboRow("voice_a", t("Voz del lado A"), t("Lee lo que oyes tú."), [["", t("Automática")]]),
       comboRow("voice_b", t("Voz del lado B"), t("Lee lo que oye la persona remota."), [["", t("Automática")]]),
+      switchRow("improve", t("Mejorar lo que digo"), t("Con el mismo idioma en los dos lados, corrige errores y muletillas y reformula la frase antes de decirla. Solo en español e inglés.")),
       switchRow("voice_clone", t("Usar mi voz al traducir hacia la llamada"), t("NeuTTS Mini imita tu voz a partir de una grabación. Solo la oye la persona remota; si no es posible, se usa la voz normal.")),
       voiceRow(),
       entryRow("voice_transcript", t("Texto exacto de la grabación"), t("Se rellena solo; corrígelo si hay errores")),

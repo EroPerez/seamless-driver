@@ -1025,6 +1025,12 @@ class SeamlessDesktopApp(Adw.Application):
         }
         for row in (self.row_lang_a, self.row_lang_b):
             row.connect("notify::selected", lambda *_args: self._render_choices())
+        self.row_improve = Adw.SwitchRow()
+        self.row_improve.set_title(_("Mejorar lo que digo"))
+        self.row_improve.set_subtitle(
+            _("Con el mismo idioma en los dos lados, corrige errores y muletillas y reformula la frase antes de decirla. Solo en español e inglés.")
+        )
+        self.row_improve.connect("notify::active", self._on_setting_changed)
         self.row_voice_clone = Adw.SwitchRow()
         self.row_voice_clone.set_title(_("Usar mi voz al traducir hacia la llamada"))
         self.row_voice_clone.set_subtitle(
@@ -1052,7 +1058,7 @@ class SeamlessDesktopApp(Adw.Application):
         self.row_voice_transcript = Adw.EntryRow()
         self.row_voice_transcript.set_title(_("Texto exacto de la grabación"))
         self.row_voice_transcript.connect("changed", self._on_setting_changed)
-        for row in (self.row_lang_a, self.row_lang_b, *self.voice_rows.values(), self.row_voice_clone,
+        for row in (self.row_lang_a, self.row_lang_b, *self.voice_rows.values(), self.row_improve, self.row_voice_clone,
                     self.row_voice_reference, self.row_voice_transcript, self.row_voice_test):
             lang_group.add(row)
         page.add(lang_group)
@@ -1453,6 +1459,7 @@ class SeamlessDesktopApp(Adw.Application):
             )
             self.row_stream_chunk.set_value(int(cfg.get("stream_chunk_ms", 4000)))
             self.row_stream_silence.set_value(int(cfg.get("stream_silence_ms", 400)))
+            self.row_improve.set_active(bool(cfg.get("improve", False)))
             self.row_voice_clone.set_active(bool(cfg.get("voice_clone", False)))
             self._voice_reference = str(cfg.get("voice_reference") or "")
             self.voice_reference_label.set_text(
@@ -1583,6 +1590,7 @@ class SeamlessDesktopApp(Adw.Application):
         cfg["overlap"] = OVERLAP_OPTIONS[min(self.row_overlap.get_selected(), 2)]
         cfg["stream_chunk_ms"] = int(round(self.row_stream_chunk.get_value()))
         cfg["stream_silence_ms"] = int(round(self.row_stream_silence.get_value()))
+        cfg["improve"] = bool(self.row_improve.get_active())
         cfg["voice_clone"] = bool(self.row_voice_clone.get_active())
         cfg["voice_reference"] = getattr(self, "_voice_reference", "")
         cfg["voice_transcript"] = self.row_voice_transcript.get_text().strip()
