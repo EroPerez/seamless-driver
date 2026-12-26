@@ -37,9 +37,21 @@ class AdvanceTests(unittest.TestCase):
 
     def test_long_sentence_is_not_cut_behind_what_was_said(self):
         words = "Today, we need to send all the documents".split()
-        state = {"heard": words, "spoken": words[:6], "draft": words}
+        state = {"heard": words, "spoken": words[:6], "draft": words, "covered": 8}
         result = step(" ".join(words), state, seconds=16)
         self.assertEqual((result["say"], result["state"]["heard"]), ("the documents", []))
+
+    def test_a_changed_reading_does_not_cut_behind_what_was_said(self):
+        words = "Today, we need to send all the documents".split()
+        state = {"heard": words, "spoken": words[:6], "draft": words, "covered": 8}
+        changed = "Today, we want to send all the documents"
+        result = step(changed, state, seconds=16)
+        self.assertEqual((result["closed"], result["say"], result["state"]["covered"]), (False, "", 8))
+        again = step(changed, result["state"], seconds=16.6)
+        self.assertEqual((again["closed"], again["state"]["heard"]), (True, []))
+        # Un punto nuevo dentro de lo ya dicho tampoco parte la frase ahí.
+        dotted = step("Today. We need to send all the documents", state, seconds=16)
+        self.assertEqual((dotted["say"], dotted["state"]["heard"]), ("the documents", []))
 
     def test_same_language_keeps_what_was_heard(self):
         self.assertEqual(LocalModels(Path("x")).translate_open("I cannot help today", ["I", "can", "help"], "en", "en", ""),
