@@ -13,8 +13,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from seamless_driver.audio.bridge import VadSegmenter, StreamingPlaybackWorker, pcm16_to_wav, AudioBridge
 from seamless_driver.core.config import ConfigStore, validate_config
 from seamless_driver.engines import local
-from seamless_driver.engines.local import LocalPipeline, LocalTurn
-from seamless_driver.engines.local_worker import join_fragments, split_ready
+from seamless_driver.engines.local import LocalPipeline, LocalPipelineError, LocalTurn, NothingHeard
+from seamless_driver.engines.local_worker import LocalWorker, join_fragments, split_ready
 
 
 class StreamingTests(unittest.TestCase):
@@ -78,6 +78,38 @@ class StreamingTests(unittest.TestCase):
         bridge._worker_loop(threading.Event())
         self.assertEqual([c.kwargs["prefix"] for c in engine.converse.call_args_list], ["", "Hoy vamos a"])
         self.assertEqual([t["translated_text"] for t in bridge.snapshot()["turns"]], ["Today"])
+
+    def test_a_noise_is_not_an_error_but_a_failure_is_until_it_recovers(self):
+        cfg = validate_config({})
+        engine = mock.Mock()
+        bridge = AudioBridge(mock.Mock(), pipeline=lambda: engine)
+        bridge._playbacks = {"a": mock.Mock(), "b": mock.Mock()}
+
+        def turn(side, result):
+            engine.converse.side_effect = [result]
+            bridge._job_queue.put((side, b"wav", bridge._create_event(side, cfg), cfg))
+            bridge._job_queue.put(None)
+            bridge._worker_loop(threading.Event())
+            state = bridge.snapshot()
+            return state["error"], len(state["turns"])
+
+        said = LocalTurn(pcm16_to_wav(b"\0\0" * 160), source_text="Hola", translated_text="Hi")
+        self.assertEqual(turn("a", NothingHeard()), ("", 0))
+        self.assertEqual(turn("a", LocalPipelineError("sin modelo")), ("sin modelo", 1))
+        self.assertEqual(turn("a", NothingHeard()), ("sin modelo", 1))
+        self.assertEqual(turn("b", said), ("sin modelo", 2))
+        self.assertEqual(turn("a", said), ("", 3))
+
+    def test_audio_without_words_has_its_own_error(self):
+        worker = LocalWorker(Path("sin-modelos"))
+        worker.models = mock.Mock()
+        worker.models.transcribe.return_value = ""
+        pipeline = LocalPipeline()
+        with mock.patch.object(pipeline, "_request", side_effect=lambda request, **_: worker.handle(request)) as request, \
+                mock.patch.object(local, "plan", return_value={"asr": "parakeet", "mt": "opus", "tts": "piper"}):
+            with self.assertRaises(NothingHeard):
+                pipeline.converse(b"wav", source_lang="spa", target_lang="eng", cfg=validate_config({}))
+        request.assert_called_once()
 
     def test_microphone_off_stops_capture_and_translates_what_was_said(self):
         with tempfile.TemporaryDirectory() as tmp:

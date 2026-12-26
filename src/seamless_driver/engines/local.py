@@ -35,6 +35,13 @@ class LocalPipelineError(RuntimeError):
     """Un motor local no está instalado, no admite el idioma o ha fallado."""
 
 
+class NothingHeard(LocalPipelineError):
+    """El audio no tiene palabras: un ruido, una respiración o un golpe."""
+
+    def __init__(self) -> None:
+        super().__init__("No se reconoció ninguna palabra.")
+
+
 @dataclass
 class LocalTurn:
     """Resultado de un turno traducido."""
@@ -558,6 +565,8 @@ class LocalPipeline:
         reply, warnings, chosen, emitted = self._voiced(
             request, chosen, cfg=cfg, source_lang=source_lang, target_lang=target_lang, clone=clone, improve=improve,
             on_audio=on_audio, timeout=timeout)
+        if reply.get("source_text") == "" and not partial:
+            raise NothingHeard()
         speech = self._audio(reply)
         if not speech and not emitted and reply.get("translated_text"):
             raise LocalPipelineError("El motor local devolvió audio vacío.")
