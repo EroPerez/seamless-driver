@@ -30,7 +30,7 @@ Opciones:
                         (útil en contenedores o pruebas aisladas).
   --skip-models         Actualiza solo la app: no toca el entorno ni los modelos.
   --with-openvoice      Instala también la clonación de voz con OpenVoice V2
-                        (unos 3,5 GB más con español e inglés).
+                        (unos 5 GB más con español e inglés).
   --models-source DIR   Copia los modelos desde un directorio local ya
                         verificado en vez de descargarlos de Internet.
                         También se puede usar SEAMLESS_DRIVER_MODELS_SOURCE=DIR.
