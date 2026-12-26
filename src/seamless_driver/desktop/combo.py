@@ -47,6 +47,7 @@ class AutoComboRow(Adw.ActionRow):
         self._rows: list[Gtk.ListBoxRow] = []
         self._ranks: dict[int, int] = {}
         self._reveal_tick = 0
+        self._query = ""  # búsqueda ya aplicada a la lista
 
         self.value = Gtk.Label(xalign=1.0, ellipsize=Pango.EllipsizeMode.END, max_width_chars=34)
         content = Gtk.Box(spacing=8)
@@ -56,7 +57,7 @@ class AutoComboRow(Adw.ActionRow):
         self.search = Gtk.SearchEntry(placeholder_text=_("Buscar…"))
         self.search.set_search_delay(0)
         self.search.connect("search-changed", self._on_search)
-        self.search.connect("activate", lambda *_args: self._accept(self.list.get_selected_row()))
+        self.search.connect("activate", self._on_search_activate)
         self.search.connect("stop-search", lambda *_args: self.popover.popdown())
         keys = Gtk.EventControllerKey()
         keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
@@ -120,10 +121,15 @@ class AutoComboRow(Adw.ActionRow):
     # -- interno ---------------------------------------------------------------
 
     def _fill(self) -> None:
+        marked = self.list.get_selected_row()
+        marked_text = marked.get_child().get_first_child().get_text() if marked else ""
         for row in self._rows:
             self.list.remove(row)
         self._rows = []
-        self.search.set_visible(len(self._labels) >= SEARCH_FROM)
+        searchable = len(self._labels) >= SEARCH_FROM
+        if not searchable:
+            self.search.set_text("")
+        self.search.set_visible(searchable)
         self._ranks = self._rank()
         for index, text in enumerate(self._labels):
             line = Gtk.Box(spacing=12)
@@ -136,9 +142,17 @@ class AutoComboRow(Adw.ActionRow):
             row.check = line.get_last_child()
             self._rows.append(row)
             self.list.append(row)
+        if self.popover.get_visible():
+            order = sorted(self._ranks, key=self._ranks.get)
+            self._highlight(next(
+                (i for i, index in enumerate(order) if self._labels[index] == marked_text), 0))
+            row = self.list.get_selected_row()
+            if not searchable and row is not None:
+                row.grab_focus()
 
     def _rank(self) -> dict[int, int]:
-        found = matches(self._labels, self.search.get_text())
+        self._query = self.search.get_text()
+        found = matches(self._labels, self._query)
         return {index: position for position, index in enumerate(found)}
 
     def _show_selected(self) -> None:
@@ -202,13 +216,18 @@ class AutoComboRow(Adw.ActionRow):
         self._reveal_tick = self.list.add_tick_callback(tick)
 
     def _on_search(self, *_args) -> None:
-        if not self.popover.get_visible():
+        # GTK avisa con retraso: Intro y las flechas pueden haberla aplicado antes.
+        if not self.popover.get_visible() or self.search.get_text() == self._query:
             return
         self._refilter()
         if self.search.get_text():
             self._highlight(0)
         elif 0 <= self._selected < len(self._rows):
             self._highlight(self._selected)
+
+    def _on_search_activate(self, *_args) -> None:
+        self._on_search()
+        self._accept(self.list.get_selected_row())
 
     def _highlight(self, position: int) -> None:
         """Marca la opción visible número «position» sin quitar el foco al buscador."""
@@ -224,6 +243,7 @@ class AutoComboRow(Adw.ActionRow):
         step = {Gdk.KEY_Down: 1, Gdk.KEY_Up: -1, Gdk.KEY_Page_Down: 7, Gdk.KEY_Page_Up: -7}.get(keyval)
         if step is None:
             return False
+        self._on_search()
         row = self.list.get_selected_row()
         self._highlight(self._ranks.get(row.index, 0) + step if row is not None else 0)
         return True
