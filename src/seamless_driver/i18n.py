@@ -124,6 +124,9 @@ EN: dict[str, str] = {
     "Voz del lado A": "Side A voice", "Voz del lado B": "Side B voice",
     "Puente de audio y detección de voz": "Audio bridge and voice detection",
     "Los cambios de dispositivos y VAD se aplican al reiniciar el puente.": "Device and VAD changes apply when the bridge restarts.",
+    "Mejorar lo que digo": "Improve what I say",
+    "Con el mismo idioma en los dos lados, corrige errores y muletillas y reformula la frase antes de decirla. Solo en español e inglés.":
+        "With the same language on both sides, fixes mistakes and filler words and rephrases the sentence before saying it. Spanish and English only.",
     "Traducción por fragmentos": "Chunked translation",
     "Modo simultáneo": "Simultaneous mode", "En curso…": "In progress…",
     "Traduce mientras se habla, sin esperar al final de la frase. Usa bastante más procesador y necesita Parakeet.":
@@ -315,7 +318,7 @@ ICONS: dict[str, str] = {
     "Ventana flotante de subtítulos": "focus-windows",
     "Idioma del lado A (tú)": "avatar-default", "Idioma del lado B (persona remota)": "system-users",
     "Voz del lado A": "audio-speakers", "Voz del lado B": "audio-speakers",
-    "Traducción por fragmentos": "view-list", "Modo simultáneo": "power-profile-performance", "Duración máxima del fragmento": "preferences-system-time",
+    "Mejorar lo que digo": "document-edit", "Traducción por fragmentos": "view-list", "Modo simultáneo": "power-profile-performance", "Duración máxima del fragmento": "preferences-system-time",
     "Pausa entre fragmentos": "media-playback-pause", "Usar mi voz al traducir hacia la llamada": "avatar-default",
     "Grabación de referencia": "media-record", "Si habláis a la vez": "system-users",
     "Micrófono físico": "audio-input-microphone", "Auriculares o altavoz de salida": "audio-headphones",
