@@ -13,7 +13,7 @@ from seamless_driver.audio import bridge as audio_bridge
 from seamless_driver.audio.bridge import AudioBridge, LiveSegmenter, pcm16_to_wav
 from seamless_driver.core.config import ConfigStore, validate_config
 from seamless_driver.engines import local, simultaneous
-from seamless_driver.engines.local import LiveStep
+from seamless_driver.engines.local import LiveStep, clone_problem
 from seamless_driver.engines.local_worker import LocalModels, LocalWorker
 
 ECHO = lambda text, spoken: spoken + text.split()[len(spoken):]  # noqa: E731
@@ -243,6 +243,13 @@ class LiveBridgeTests(unittest.TestCase):
         i18n.set_language("en")
         self.assertEqual(i18n.notice("No se mejora lo que dices: solo se puede en español e inglés."),
                          "What you say is not being improved: only Spanish and English are supported.")
+        cfg = {"voice_reference": "x.wav", "voice_transcript": "hola", "language_a": "spa"}
+        with mock.patch("seamless_driver.engines.local.validate_reference"), \
+             mock.patch("seamless_driver.engines.local.present", return_value=set()), \
+             mock.patch("seamless_driver.engines.local.catalog.needed", return_value=[]):
+            reason = clone_problem(cfg, "tur")
+        self.assertEqual(i18n.notice("No se usó tu voz: " + reason),
+                         "Your voice was not used: NeuTTS Mini does not support this language: es")
         for text in (audio_bridge.LIVE_FALLBACK, audio_bridge.LIVE_LATE):
             self.assertNotEqual(i18n.notice(text), text)
 

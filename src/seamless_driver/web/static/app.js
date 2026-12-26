@@ -1764,7 +1764,7 @@
     renderBridgeButton(running);
     renderMuteButton(bridge.muted);
     const { enabled, problem } = local.voice;
-    setText("voiceNote", problem ? t("No se usa tu voz: {0}", t(problem))
+    setText("voiceNote", problem ? t("No se usa tu voz: {0}", window.I18n.notice(problem))
       : enabled ? t("La persona remota oye tu voz imitada.")
         : t("La persona remota oye una voz estándar. Para que oiga la tuya, actívala en Ajustes → Idiomas y voces."));
 

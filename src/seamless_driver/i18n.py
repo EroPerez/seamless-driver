@@ -144,6 +144,10 @@ EN: dict[str, str] = {
     "Oye el texto de tu grabación traducido, tal como lo oirá la otra persona.": "Hear the text of your recording translated, just as the other person will hear it.",
     "Preparando tu voz…": "Preparing your voice…",
     "No se usa tu voz: {0}": "Your voice is not used: {0}",
+    "NeuTTS Mini no admite este idioma: {0}": "NeuTTS Mini does not support this language: {0}",
+    "Selecciona un archivo WAV con tu voz en Ajustes.": "Choose a WAV file with your voice in Settings.",
+    "El archivo no es un WAV PCM válido.": "The file is not a valid PCM WAV.",
+    "La grabación debe durar entre 3 y 20 segundos (mejor, de 5 a 8).": "The recording must last between 3 and 20 seconds (5 to 8 is best).",
     "No se usó tu voz: {0}": "Your voice was not used: {0}",
     "No se pudo usar tu voz: {0}": "Your voice could not be used: {0}",
     "No se mejora lo que dices: {0}": "What you say is not being improved: {0}",
@@ -379,7 +383,7 @@ def notice(text: str) -> str:
     if text in EN or ": " not in text:
         return _(text)
     head, reason = text.split(": ", 1)
-    return _(head + ": {0}", _(reason))
+    return _(head + ": {0}", notice(reason))
 
 
 def _fold(text: str) -> str:

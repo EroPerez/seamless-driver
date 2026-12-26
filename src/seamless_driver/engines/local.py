@@ -173,7 +173,7 @@ def clone_problem(cfg: dict[str, Any], target: str) -> str:
     for code in (catalog.short_code(cfg["language_a"]), catalog.short_code(target)):
         names = catalog.needed("tts", "neutts", code, code)
         if not names:
-            return f"NeuTTS Mini no admite {LANGUAGE_INFO[catalog.language_code(code)].name.lower()}."
+            return f"NeuTTS Mini no admite este idioma: {code}"
         if not present().issuperset(names):
             return "NeuTTS Mini no está instalado; acepta sus condiciones en Hugging Face y repite la instalación."
     return ""
