@@ -17,7 +17,7 @@
   // Avisos del servicio: la frase entera o «encabezado: motivo» (igual que notice en Python).
   function notice(text) {
     const cut = text.indexOf(": ");
-    return en[text] || cut < 0 ? t(text) : t(`${text.slice(0, cut)}: {0}`, t(text.slice(cut + 2)));
+    return en[text] || cut < 0 ? t(text) : t(`${text.slice(0, cut)}: {0}`, notice(text.slice(cut + 2)));
   }
 
   // Traduce el HTML fijo de la página.

@@ -1906,7 +1906,7 @@ class SeamlessDesktopApp(Adw.Application):
         voice = ((self.state or {}).get("local") or {}).get("voice") or {}
         problem = str(voice.get("problem") or "")
         self.voice_note.set_text(
-            _("No se usa tu voz: {0}", _(problem)) if problem
+            _("No se usa tu voz: {0}", notice(problem)) if problem
             else _("La persona remota oye tu voz imitada.") if voice.get("enabled")
             else _("La persona remota oye una voz estándar. Para que oiga la tuya, actívala en Ajustes → Idiomas y voces."))
         self._render_config_dependent()
