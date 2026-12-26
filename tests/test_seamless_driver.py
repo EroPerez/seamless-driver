@@ -157,6 +157,25 @@ class ApiTests(unittest.TestCase):
         self.assertGreaterEqual(status, 400)
         self.assertIn("Falta un modelo", body["error"])
 
+    def test_voice_reference_stays_in_the_config_folder(self):
+        folder = self.server.store.path.parent
+        # Una ruta ajena nueva se rechaza, y también el traversal fuera de la carpeta
+        status, body = self.json("/api/config", method="PUT", payload={"voice_reference": "/etc/passwd"})
+        self.assertEqual(status, 400)
+        self.assertIn("voice_reference", body["error"])
+        self.assertEqual(self.json("/api/config", method="PUT", payload={
+            "voice_reference": f"{folder}/../../etc/passwd"})[0], 400)
+        # La ruta fija de la carpeta de config se acepta
+        fixed = str(folder / "voice-reference.wav")
+        status, body = self.json("/api/config", method="PUT", payload={"voice_reference": fixed})
+        self.assertEqual((status, body["config"]["voice_reference"]), (200, fixed))
+        # Una ruta ajena ya guardada (CLI o config.json a mano) puede reenviarse:
+        # las interfaces mandan la config completa en cada guardado y no debe romperse
+        self.server.store.update({"voice_reference": "/otra/cosa.wav"})
+        status, body = self.json("/api/config", method="PUT",
+                                 payload={"voice_reference": "/otra/cosa.wav", "language_b": "fra"})
+        self.assertEqual((status, body["config"]["language_b"]), (200, "fra"))
+
 
 class CliTests(unittest.TestCase):
     def run_cli(self, *args):

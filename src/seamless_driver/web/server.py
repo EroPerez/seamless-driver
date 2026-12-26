@@ -29,6 +29,19 @@ STATIC_DIR = BASE_DIR / "static"
 MAX_JSON_BODY = 2 * 1024 * 1024
 MAX_AUDIO_BODY = 40 * 1024 * 1024
 
+# Solo estas direcciones pueden ser el Host de una petición: bloquea el DNS
+# rebinding, donde un dominio ajeno resuelve a 127.0.0.1 y suplanta al servicio.
+LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+# La interfaz solo carga recursos del propio servicio; el audio de prueba viaja
+# en URL blob:. script-src 'self' impide inyección de scripts (la UI ya usa
+# textContent); frame-ancestors evita el clickjacking.
+CSP = (
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+    "font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; "
+    "connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+)
+
 CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8",
     ".css": "text/css; charset=utf-8",
@@ -80,6 +93,9 @@ class SeamlessHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", CSP)
         if headers:
             for key, value in headers.items():
                 self.send_header(key, value)
@@ -128,11 +144,49 @@ class SeamlessHandler(BaseHTTPRequestHandler):
         values = urllib.parse.parse_qs(self._url().query).get(name)
         return values[0] if values and values[0] else default
 
+    def _check_host(self) -> None:
+        """Exige un Host local en cada petición: neutraliza el DNS rebinding.
+
+        La comprobación de Origin sola no basta: con rebinding el navegador
+        manda ``Origin`` y ``Host`` con el dominio del atacante y coinciden.
+        """
+        host = self.headers.get("Host")
+        if not host:
+            self.close_connection = True
+            raise ApiError("falta la cabecera Host", 400, "bad_request")
+        try:
+            hostname = urllib.parse.urlsplit(f"//{host}").hostname
+        except ValueError:
+            hostname = None
+        if not hostname or hostname.lower() not in LOCAL_HOSTS:
+            self.close_connection = True
+            raise ApiError("host no permitido", 403, "forbidden")
+
+    def _check_config_paths(self, patch: dict[str, Any]) -> None:
+        """voice_reference no puede MOVERSE fuera de la carpeta de configuración.
+
+        La grabación la sube el servicio a una ruta fija (``voice-reference.wav``);
+        una ruta ajena solo puede estar guardada de antes (CLI o config.json a
+        mano) y las interfaces la reenvían en cada guardado, así que repetirla
+        se permite. Lo que se rechaza es señalar por HTTP una ruta ajena nueva.
+        """
+        ref = str(patch.get("voice_reference") or "").strip()
+        if not ref or ref == str(self.store.get()["voice_reference"]).strip():
+            return
+        config_dir = self.store.path.parent.resolve()
+        try:
+            target = Path(ref).expanduser().resolve()
+        except OSError as exc:
+            raise ApiError("voice_reference no es una ruta válida") from exc
+        if not target.is_relative_to(config_dir):
+            raise ApiError("voice_reference debe estar en la carpeta de configuración")
+
     # -- routing --------------------------------------------------------------
 
     def do_GET(self) -> None:  # noqa: N802
         parsed = self._url()
         try:
+            self._check_host()
             if parsed.path == "/":
                 self._serve_static("index.html")
             elif parsed.path in ICON_ROUTES:
@@ -170,7 +224,7 @@ class SeamlessHandler(BaseHTTPRequestHandler):
             self._error_json(exc.status, str(exc), exc.code)
         except Exception as exc:  # pragma: no cover - red de seguridad
             traceback.print_exc()
-            self._error_json(500, f"error interno: {exc}", "internal")
+            self._error_json(500, "error interno del servicio", "internal")
 
     def do_HEAD(self) -> None:  # noqa: N802
         self.do_GET()
@@ -178,8 +232,10 @@ class SeamlessHandler(BaseHTTPRequestHandler):
     def do_PUT(self) -> None:  # noqa: N802
         parsed = self._url()
         try:
+            self._check_host()
             if parsed.path == "/api/config":
                 patch = self._read_json()
+                self._check_config_paths(patch)
                 try:
                     updated = self.store.update(patch)
                 except ValueError as exc:
@@ -191,11 +247,12 @@ class SeamlessHandler(BaseHTTPRequestHandler):
             self._error_json(exc.status, str(exc), exc.code)
         except Exception as exc:  # pragma: no cover
             traceback.print_exc()
-            self._error_json(500, f"error interno: {exc}", "internal")
+            self._error_json(500, "error interno del servicio", "internal")
 
     def do_POST(self) -> None:  # noqa: N802
         parsed = self._url()
         try:
+            self._check_host()
             routes = {
                 "/api/translate": self._post_translate,
                 "/api/tts": self._post_tts,
@@ -217,7 +274,7 @@ class SeamlessHandler(BaseHTTPRequestHandler):
             self._error_json(400, str(exc), "bad_request")
         except Exception as exc:  # pragma: no cover
             traceback.print_exc()
-            self._error_json(500, f"error interno: {exc}", "internal")
+            self._error_json(500, "error interno del servicio", "internal")
 
     # -- static ---------------------------------------------------------------
 
