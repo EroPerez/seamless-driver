@@ -162,6 +162,7 @@ class ToolsWindow(Adw.Window):
     def show_tool(self, name: str) -> None:
         self.stack.set_visible_child_name(name)
         self._sync_languages()
+        self._sync_openvoice()
         self.present()
 
     def toast(self, text: str) -> None:
@@ -266,6 +267,16 @@ class ToolsWindow(Adw.Window):
     def _sync_languages(self) -> None:
         for row, main in ((self.live_a, self.app.row_lang_a), (self.live_b, self.app.row_lang_b)):
             row.set_selected(main.get_selected())
+
+    def _sync_openvoice(self) -> None:
+        self.cloned = self.app.openvoice_languages()
+        self.tts_mine.set_sensitive(bool(self.cloned))
+        if not self.cloned:
+            self.tts_mine.set_active(False)
+        self.tts_mine.set_subtitle(
+            _("Usa la grabación de referencia de Ajustes. Idiomas: {0}. La primera vez tarda más.",
+              ", ".join(self.labels[self.codes.index(code)] for code in self.cloned))
+            if self.cloned else _("OpenVoice no está instalado. Repite la instalación con --with-openvoice."))
 
     def _swap_sides(self) -> None:
         a, b = self.live_a.get_selected(), self.live_b.get_selected()
@@ -571,7 +582,14 @@ class ToolsWindow(Adw.Window):
         scroll, self.tts_input = text_area(110)
         page.append(scroll)
         self.tts_lang = self.language_row(_("Idioma"), str(config.get("language_b")))
-        page.append(self.rows(self.tts_lang))
+        self.tts_mine = Adw.SwitchRow(title=_("Leer con mi voz (OpenVoice)"))
+        self.tts_speed = Adw.SpinRow.new_with_range(0.5, 2.0, 0.1)
+        self.tts_speed.set_digits(1)
+        self.tts_speed.set_title(_("Velocidad"))
+        self.tts_speed.set_value(1.0)
+        self.tts_speed.set_visible(False)
+        self.tts_mine.connect("notify::active", lambda row, _p: self.tts_speed.set_visible(row.get_active()))
+        page.append(self.rows(self.tts_lang, self.tts_mine, self.tts_speed))
         self.tts_button = button(_("Generar voz"), "audio-volume-high-symbolic", self._synthesize, "suggested-action")
         self.tts_button.set_halign(Gtk.Align.CENTER)
         page.append(self.tts_button)
@@ -654,6 +672,15 @@ class ToolsWindow(Adw.Window):
             return
         row = self.tts_lang
         payload = {"text": text, "target_lang": self.code_of(row)}
+        path = "/api/tts"
+        if self.tts_mine.get_active():
+            if payload["target_lang"] not in self.cloned:
+                self.toast(_("OpenVoice no tiene instalado ese idioma."))
+                return
+            if not self.app.config.get("voice_reference"):
+                self.toast(_("Elige antes una grabación de referencia en Ajustes."))
+                return
+            path, payload["speed"] = "/api/voice-clone", round(self.tts_speed.get_value(), 1)
         self.tts_button.set_sensitive(False)
         self.tts_status.set_text(_("Generando voz…"))
 
@@ -667,4 +694,4 @@ class ToolsWindow(Adw.Window):
             self.tts_button.set_sensitive(True)
             self.tts_status.set_text(_("No se pudo generar la voz: {0}", message))
 
-        self.run_async(lambda: call_json(self.base_url, "/api/tts", payload), done, failed)
+        self.run_async(lambda: call_json(self.base_url, path, payload), done, failed)
