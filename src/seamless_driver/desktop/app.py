@@ -37,7 +37,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 from seamless_driver.paths import PACKAGE, ROOT
 from seamless_driver import i18n
 from seamless_driver.desktop.combo import CSS as COMBO_CSS, AutoComboRow
-from seamless_driver.i18n import ICONS, UI_LANGUAGES, _
+from seamless_driver.i18n import ICONS, UI_LANGUAGES, _, notice
 from seamless_driver.core.config import (  # noqa: E402
     ConfigStore,
     caption_groups,
@@ -2147,7 +2147,7 @@ class SeamlessDesktopApp(Adw.Application):
         if warnings:
             card.append(
                 _label(
-                    _("Avisos: ") + "; ".join(str(item) for item in warnings),
+                    _("Avisos: ") + "; ".join(notice(str(item)) for item in warnings),
                     css="muted",
                     wrap=True,
                     xalign=0.0,

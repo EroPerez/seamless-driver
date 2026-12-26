@@ -35,19 +35,21 @@ def words_with_times(tokens: list[str], starts: list[float]) -> tuple[list[str],
     """Agrupa los tokens del reconocedor en palabras, con el segundo en que empiezan."""
     words: list[str] = []
     times: list[float] = []
+    boundary = True  # Parakeet da el espacio suelto delante de los números
     for token, start in zip(tokens, starts):
         text = token.replace("▁", " ")
-        if text.startswith(" ") or not words:
-            if not text.strip():
-                continue
+        if not text.strip():
+            boundary = True
+        elif boundary or text.startswith(" "):
             words.append(text.strip())
             times.append(start)
+            boundary = False
         else:
             words[-1] += text
     return words, times
 
 
-def _sentence_end(words: list[str], stable: int, seconds: float, final: bool) -> int | None:
+def _sentence_end(words: list[str], stable: int, seconds: float, final: bool, started: bool) -> int | None:
     """Índice de la última palabra de la primera frase completa."""
     for index, word in enumerate(words[:stable]):
         # El reconocedor pone punto donde se acaba el audio: solo vale si hay más detrás.
@@ -57,7 +59,8 @@ def _sentence_end(words: list[str], stable: int, seconds: float, final: bool) ->
         return len(words) - 1
     if seconds >= MAX_SENTENCE_S and stable:
         commas = [index for index, word in enumerate(words[:stable]) if word.endswith((",", ";", ":"))]
-        return commas[-1] if commas else stable - 1
+        # Si ya se dijo parte, cortar en una coma anterior la repetiría.
+        return commas[-1] if commas and not started else stable - 1
     return None
 
 
@@ -80,7 +83,7 @@ def advance(words: list[str], times: list[float], seconds: float, state: dict[st
     if not words:
         return result
     stable = len(words) if final else agreement(state.get("heard") or [], words)
-    end = _sentence_end(words, stable, seconds, final)
+    end = _sentence_end(words, stable, seconds, final, bool(spoken))
     closing = end is not None
     ready = words[:end + 1] if closing else words[:stable]
     if not closing and (whole or len(ready) < MIN_SOURCE_WORDS):

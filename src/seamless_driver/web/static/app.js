@@ -952,7 +952,7 @@
 
     if (Array.isArray(data.warnings) && data.warnings.length) {
       entry.showWarnings(data.warnings);
-      showToast(data.warnings[0], "error");
+      showToast(window.I18n.notice(data.warnings[0]), "error");
     }
 
     convo.playing = true;
@@ -1025,7 +1025,7 @@
       originalBlock,
       translatedBlock,
       showWarnings(warnings) {
-        warningsEl.textContent = warnings.join(" ");
+        warningsEl.textContent = warnings.map(window.I18n.notice).join(" ");
         warningsEl.hidden = false;
       },
       setOriginalText(text, placeholder) {
@@ -1675,7 +1675,7 @@
     if (typeof turn.first_audio_queued_ms === "number") {
       line("muted", t("Primer audio encolado: {0} s desde el cierre del fragmento.", (turn.first_audio_queued_ms / 1000).toFixed(2)));
     }
-    if (turn.warnings && turn.warnings.length) line("muted", t("Avisos: {0}", turn.warnings.join("; ")));
+    if (turn.warnings && turn.warnings.length) line("muted", t("Avisos: {0}", turn.warnings.map(window.I18n.notice).join("; ")));
     return card;
   }
 

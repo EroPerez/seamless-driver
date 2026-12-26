@@ -1,4 +1,5 @@
 """Modo simultáneo: qué se puede decir ya y cómo lo recorre el puente."""
+import queue
 import sys
 import tempfile
 import threading
@@ -7,12 +8,13 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from seamless_driver import i18n
 from seamless_driver.audio import bridge as audio_bridge
 from seamless_driver.audio.bridge import AudioBridge, LiveSegmenter, pcm16_to_wav
 from seamless_driver.core.config import ConfigStore, validate_config
 from seamless_driver.engines import local, simultaneous
 from seamless_driver.engines.local import LiveStep
-from seamless_driver.engines.local_worker import LocalWorker
+from seamless_driver.engines.local_worker import LocalModels, LocalWorker
 
 ECHO = lambda text, spoken: spoken + text.split()[len(spoken):]  # noqa: E731
 
@@ -28,6 +30,20 @@ class AdvanceTests(unittest.TestCase):
     def test_tokens_become_words_with_their_start(self):
         self.assertEqual(simultaneous.words_with_times([" H", "ola", ",", " bu", "enas"], [0, .2, .3, .5, .6]),
                          (["Hola,", "buenas"], [0, .5]))
+
+    def test_a_number_is_its_own_word(self):
+        self.assertEqual(simultaneous.words_with_times([" año", " ", "2", "0", "."], [0, .2, .3, .4, .5]),
+                         (["año", "20."], [0, .3]))
+
+    def test_long_sentence_is_not_cut_behind_what_was_said(self):
+        words = "Today, we need to send all the documents".split()
+        state = {"heard": words, "spoken": words[:6], "draft": words}
+        result = step(" ".join(words), state, seconds=16)
+        self.assertEqual((result["say"], result["state"]["heard"]), ("the documents", []))
+
+    def test_same_language_keeps_what_was_heard(self):
+        self.assertEqual(LocalModels(Path("x")).translate_open("I cannot help today", ["I", "can", "help"], "en", "en", ""),
+                         ["I", "can", "help", "today"])
 
     def test_nothing_is_said_until_two_readings_agree(self):
         first = step("uno dos tres cuatro cinco")
@@ -145,7 +161,6 @@ class LiveBridgeTests(unittest.TestCase):
         self.assertEqual((first["source_lang"], first["target_lang"], first["clone"]), ("eng", "spa", False))
 
     def test_loop_reads_everything_that_is_waiting_and_ends(self):
-        import queue
         seen, live, stopped = [], queue.Queue(), threading.Event()
         def reply(wav, **kwargs):
             seen.append((len(wav) - 44, kwargs["final"]))
@@ -168,10 +183,62 @@ class LiveBridgeTests(unittest.TestCase):
         self.assertEqual((turn.audio, self.bridge.snapshot()["turns"][0]["status"]), (b"", "cancelled"))
         self.output.enqueue.assert_not_called()
 
+    def test_first_words_after_an_interruption_are_kept(self):
+        live, stopped, heard = queue.Queue(), threading.Event(), []
+        def reply(wav, **kwargs):
+            heard.append(wav[44:46])
+            if len(heard) == 1:
+                self.bridge._epochs["b"] = 1
+                for part, ended in ((b"\2\0", False), (b"\3\0", True)):
+                    live.put((1, part * 320, ended, 2.0))
+                raise RuntimeError("interrumpido")
+            threading.Timer(.05, stopped.set).start()
+            return LiveStep("Hola", "Hi", closed=True, state={"heard": []})
+        self.engine.follow.side_effect = reply
+        for _ in range(30):
+            live.put((0, b"\1\0" * 320, False, 1.0))
+        self.bridge._follow_loop(stopped, "b", live)
+        self.assertEqual(heard, [b"\1\0", b"\2\0"])
+        self.assertEqual([t["status"] for t in self.bridge.snapshot()["turns"]], ["cancelled", "done"])
+
+    def test_stopping_closes_the_open_sentence(self):
+        live, stopped = queue.Queue(), threading.Event()
+        def reply(_wav, **_kwargs):
+            threading.Timer(.05, stopped.set).start()
+            return LiveStep("Hola a", state={"heard": ["Hola", "a"]})
+        self.engine.follow.side_effect = reply
+        for _ in range(30):
+            live.put((0, b"\1\0" * 320, False, 1.0))
+        self.bridge._follow_loop(stopped, "a", live)
+        self.assertFalse(self.bridge.snapshot()["turns"][0]["live"])
+
+    def test_a_settings_change_waits_for_the_next_sentence(self):
+        self.engine.follow.return_value = LiveStep("Hola", state={"heard": ["Hola"]})
+        turn = self.follow(audio_bridge._LiveTurn(audio=b"\1\0" * 16000), False)
+        self.store.update({"language_b": "fra"})
+        self.follow(turn, False)
+        self.assertEqual(self.engine.follow.call_args.kwargs["target_lang"], "eng")
+
+    def test_unread_audio_is_bounded(self):
+        live = queue.Queue(maxsize=2)
+        for part in (b"1", b"2", b"3"):
+            self.bridge._put_live("a", live, part, False)
+        self.assertEqual([live.get_nowait()[1] for _ in range(2)], [b"2", b"3"])
+
+    def test_service_notices_are_translated(self):
+        previous = i18n.current()
+        self.addCleanup(i18n.set_language, previous)
+        i18n.set_language("en")
+        self.assertEqual(i18n.notice("No se mejora lo que dices: solo se puede en español e inglés."),
+                         "What you say is not being improved: only Spanish and English are supported.")
+        for text in (audio_bridge.LIVE_FALLBACK, audio_bridge.LIVE_LATE):
+            self.assertNotEqual(i18n.notice(text), text)
+
     def test_engine_error_is_shown(self):
         self.engine.follow.side_effect = local.LocalPipelineError("sin modelo")
         self.follow(audio_bridge._LiveTurn(audio=b"\1\0" * 16000), False)
         snapshot = self.bridge.snapshot()
+        self.assertFalse(snapshot["turns"][0]["live"])
         self.assertEqual((snapshot["turns"][0]["error"], snapshot["sides"]["a"]["error"]), ("sin modelo",) * 2)
 
     def test_it_is_off_by_default_and_needs_parakeet(self):
