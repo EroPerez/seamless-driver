@@ -1656,7 +1656,8 @@
     const side = turn.side || "a";
     head.appendChild(makeEl("span", `side-badge side-${side}-badge`, SIDE_NAMES[side]));
     head.appendChild(makeEl("span", "muted", `${langName(turn.source_lang)} → ${langName(turn.target_lang)}`));
-    if (turn.ts) {
+    if (turn.live) head.appendChild(makeEl("span", "muted push", t("En curso…")));
+    else if (turn.ts) {
       head.appendChild(makeEl("span", "muted push", new Date(turn.ts * 1000).toLocaleTimeString(window.I18n.lang, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })));
     }
     card.appendChild(head);
@@ -2099,6 +2100,7 @@
 
     group(t("Puente de audio y detección de voz"), t("Los cambios de dispositivos y VAD se aplican al reiniciar el puente."),
       switchRow("streaming", t("Traducción por fragmentos"), t("Procesar mientras continúa la conversación.")),
+      switchRow("simultaneous", t("Modo simultáneo"), t("Traduce mientras se habla, sin esperar al final de la frase. Usa bastante más procesador y necesita Parakeet.")),
       spinRow("stream_chunk_ms", t("Duración máxima del fragmento"), t("Milisegundos. Fragmentos cortos responden antes, pero pierden contexto."), 1500, 10000, 500),
       spinRow("stream_silence_ms", t("Pausa entre fragmentos"), t("Milisegundos de silencio para enviar antes del máximo."), 200, 1000, 50),
       comboRow("overlap", t("Si habláis a la vez"), t("Qué hacer con la traducción del interlocutor."), [["wait", t("Esperar a que termines")],

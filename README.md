@@ -371,6 +371,7 @@ de servidores de versiones anteriores se ignoran.
 | `voice_clone` | `false` | usar tu voz en lo que oye la persona remota |
 | `voice_reference` / `voice_transcript` | vacío | WAV con tu voz y su texto exacto |
 | `streaming` | `true` | puente de escritorio por fragmentos con salida PCM persistente |
+| `simultaneous` | `false` | traduce mientras se habla; tiene prioridad sobre `streaming` y necesita Parakeet |
 | `stream_chunk_ms` | `4000` | máximo por fragmento continuo (1500–10000 ms) |
 | `stream_silence_ms` | `400` | pausa que cierra un fragmento (200–1000 ms) |
 | `subtitles` | `true` | mostrar el texto de cada turno |
@@ -485,6 +486,32 @@ audio **encolado**; no mide el instante físicamente audible ni incluye la
 captura o el silencio anterior. El reconocimiento trabaja con fragmentos completos,
 sin hipótesis parciales revisables. Si prima la calidad, aumenta la duración máxima
 del fragmento. La app web conserva su flujo por turnos.
+
+## Modo simultáneo
+
+**Ajustes → Puente de audio y detección de voz → Modo simultáneo** traduce mientras
+se habla, sin esperar a que acabe la frase, y muestra en el historial y en los
+subtítulos lo que va oyendo. Está desactivado de serie; reinicia el puente al cambiarlo.
+
+- **Cómo decide:** cada 0,6 s vuelve a reconocer la frase abierta. Pronuncia lo que
+  dos lecturas y dos traducciones seguidas dan por igual, en grupos de al menos tres palabras.
+- **Lo ya dicho no se corrige:** si la frase cambia de rumbo, la traducción sigue
+  desde ahí y puede sonar menos natural que por fragmentos.
+- **Requisitos:** necesita Parakeet y un idioma que admita. Si un lado no lo cumple,
+  ese lado se traduce por fragmentos y el historial lo avisa.
+- **Procesador:** usa bastante más que los otros modos. Si el equipo no da abasto,
+  el historial lo avisa.
+- **Pausas:** «Pausa entre fragmentos» decide cuándo acaba una intervención. La
+  duración máxima del fragmento no se aplica.
+
+Desde que se empieza a hablar hasta la primera voz traducida, en 4 núcleos sin GPU:
+
+| Audio | Por fragmentos | Simultáneo |
+|---|---|---|
+| Voz sintética, español → inglés | 6,7 s | 3,5 s |
+| Voz sintética, inglés → español | 6,6 s | 2,8 s |
+| Grabación real, español → inglés | 8,0 s | 5,7 s |
+| La misma, con los dos lados hablando a la vez | 7,9 s | 6,4 s |
 
 ## Apagar el micrófono
 

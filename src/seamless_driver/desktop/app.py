@@ -1069,6 +1069,12 @@ class SeamlessDesktopApp(Adw.Application):
             _("Procesar mientras continúa la conversación.")
         )
         self.row_streaming.connect("notify::active", self._on_setting_changed)
+        self.row_simultaneous = Adw.SwitchRow()
+        self.row_simultaneous.set_title(_("Modo simultáneo"))
+        self.row_simultaneous.set_subtitle(
+            _("Traduce mientras se habla, sin esperar al final de la frase. Usa bastante más procesador y necesita Parakeet.")
+        )
+        self.row_simultaneous.connect("notify::active", self._on_setting_changed)
         self.row_stream_chunk = self._make_spin(
             _("Duración máxima del fragmento"),
             _("Milisegundos. Fragmentos cortos responden antes, pero pierden contexto."),
@@ -1078,7 +1084,7 @@ class SeamlessDesktopApp(Adw.Application):
             _("Pausa entre fragmentos"),
             _("Milisegundos de silencio para enviar antes del máximo."), 200, 1000, 50,
         )
-        for row in (self.row_streaming, self.row_stream_chunk, self.row_stream_silence):
+        for row in (self.row_streaming, self.row_simultaneous, self.row_stream_chunk, self.row_stream_silence):
             bridge_group.add(row)
         self.row_overlap = AutoComboRow()
         self.row_overlap.set_title(_("Si habláis a la vez"))
@@ -1441,6 +1447,7 @@ class SeamlessDesktopApp(Adw.Application):
             )
             self.row_silence.set_value(int(cfg.get("silence_ms", 700)))
             self.row_streaming.set_active(bool(cfg.get("streaming", True)))
+            self.row_simultaneous.set_active(bool(cfg.get("simultaneous", False)))
             self.row_overlap.set_selected(
                 OVERLAP_OPTIONS.index(cfg.get("overlap", "wait"))
             )
@@ -1572,6 +1579,7 @@ class SeamlessDesktopApp(Adw.Application):
         )
         cfg["silence_ms"] = int(round(self.row_silence.get_value()))
         cfg["streaming"] = bool(self.row_streaming.get_active())
+        cfg["simultaneous"] = bool(self.row_simultaneous.get_active())
         cfg["overlap"] = OVERLAP_OPTIONS[min(self.row_overlap.get_selected(), 2)]
         cfg["stream_chunk_ms"] = int(round(self.row_stream_chunk.get_value()))
         cfg["stream_silence_ms"] = int(round(self.row_stream_silence.get_value()))
@@ -2033,6 +2041,7 @@ class SeamlessDesktopApp(Adw.Application):
                 turn.get("source_text"),
                 turn.get("translated_text"),
                 turn.get("latency_ms"),
+                turn.get("live"),
                 turn.get("error"),
                 tuple(turn.get("warnings") or []),
             )
@@ -2085,7 +2094,9 @@ class SeamlessDesktopApp(Adw.Application):
         if spacer is not None:
             spacer.set_hexpand(True)
         ts = turn.get("ts")
-        if isinstance(ts, (int, float)):
+        if turn.get("live"):
+            head.append(_label(_("En curso…"), css="muted"))
+        elif isinstance(ts, (int, float)):
             head.append(
                 _label(time.strftime("%H:%M:%S", time.localtime(ts)), css="muted")
             )
