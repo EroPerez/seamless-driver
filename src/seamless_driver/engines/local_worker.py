@@ -625,16 +625,13 @@ def _write_response(payload: dict[str, Any]) -> None:
     _PROTOCOL_OUT.flush()
 
 
-def main(argv: list[str] | None = None) -> int:
+def serve(worker: Any) -> int:
+    """Atiende peticiones JSON por stdin hasta que se cierre o llegue ``quit``."""
     global _PROTOCOL_OUT
     _PROTOCOL_OUT = sys.stdout.buffer
     sys.stdout = sys.stderr
-    parser = argparse.ArgumentParser(description="Motores locales de Seamless Driver")
-    parser.add_argument("--models", help="directorio de modelos")
-    args = parser.parse_args(argv)
     if hasattr(os, "nice"):
         os.nice(5)  # la reproducción de audio va antes que los modelos
-    worker = LocalWorker(Path(args.models).expanduser() if args.models else catalog.models_dir())
     for line in sys.stdin.buffer:
         if not line.strip():
             continue
@@ -650,6 +647,13 @@ def main(argv: list[str] | None = None) -> int:
             response = {"ok": False, "error": str(exc) or exc.__class__.__name__}
         _write_response(response)
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Motores locales de Seamless Driver")
+    parser.add_argument("--models", help="directorio de modelos")
+    args = parser.parse_args(argv)
+    return serve(LocalWorker(Path(args.models).expanduser() if args.models else catalog.models_dir()))
 
 
 if __name__ == "__main__":
