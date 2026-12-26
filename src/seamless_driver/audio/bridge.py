@@ -528,7 +528,7 @@ class AudioBridge:
         self._pipeline = pipeline
         self._lock = threading.RLock()
         self._running = False
-        self._last_error = ""
+        self._turn_errors = {"a": "", "b": ""}  # último fallo sin resolver de cada lado
         self._stop_event = threading.Event()
         self._threads: list[threading.Thread] = []
         self._capture_procs: dict[str, subprocess.Popen[bytes] | None] = {"a": None, "b": None}
@@ -653,7 +653,7 @@ class AudioBridge:
                 "running": running,
                 "status": "running" if running else "stopped",
                 "muted": self._muted.is_set(),
-                "error": self._last_error,
+                "error": self._turn_errors["a"] or self._turn_errors["b"],
                 "levels": {side: round(float(self._levels[side]), 3) for side in ("a", "b")},
                 "sides": sides,
                 "turns": turns,
@@ -672,7 +672,7 @@ class AudioBridge:
         with self._lock:
             if self._running:
                 return
-            self._last_error = ""
+            self._turn_errors = {"a": "", "b": ""}
             self._side_errors = {"a": "", "b": ""}
             self._levels = {"a": 0.0, "b": 0.0}
             self._capturing = {"a": False, "b": False}
@@ -1018,7 +1018,7 @@ class AudioBridge:
                 latency = result.latency_ms or round((time.monotonic() - started) * 1000)
                 with self._lock:
                     self._last_latency[side] = latency
-                    self._side_errors[side] = ""
+                    self._side_errors[side] = self._turn_errors[side] = ""
                 self._update_event(
                     event_id,
                     audio_ready=True,
@@ -1030,6 +1030,8 @@ class AudioBridge:
                     warnings=[*result.warnings, *([self._live_notice] if self._live_notice else [])],
                     error="",
                 )
+            except local_pipeline.NothingHeard:
+                self._drop_event(event_id)
             except Exception as exc:
                 if not partial:
                     carry = ""
@@ -1039,7 +1041,7 @@ class AudioBridge:
                 message = str(exc) or exc.__class__.__name__
                 with self._lock:
                     self._side_errors[side] = message
-                    self._last_error = message
+                    self._turn_errors[side] = message
                 self._update_event(event_id, status="error", error=message)
                 print(
                     f"[seamless-bridge] error en turno {event_id} ({side}): {message}",
@@ -1152,7 +1154,7 @@ class AudioBridge:
                     return _LiveTurn()
                 message = str(exc) or exc.__class__.__name__
                 with self._lock:
-                    self._side_errors[side] = self._last_error = message
+                    self._side_errors[side] = self._turn_errors[side] = message
                 self._update_event(turn.event_id, status="error", error=message, live=False)
                 print(f"[seamless-bridge] error en simultáneo ({side}): {message}", file=sys.stderr)
                 return _LiveTurn()
@@ -1172,6 +1174,9 @@ class AudioBridge:
                 return turn
             if not step.source_text:
                 self._drop_event(turn.event_id)
+            else:
+                with self._lock:
+                    self._side_errors[side] = self._turn_errors[side] = ""
             # La frase siguiente empieza con el audio que quedó detrás del corte.
             cut = int(step.cut_s * SAMPLE_RATE) * SAMPLE_WIDTH
             turn = _LiveTurn(audio=b"" if final and not step.more else turn.audio[cut:], state=step.state)
