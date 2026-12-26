@@ -4,7 +4,8 @@
 Corre con el Python del entorno privado (``venv/``) y carga cada modelo la
 primera vez que se usa:
 
-* Voz a texto: Parakeet v3 (onnx-asr) o Whisper (faster-whisper).
+* Voz a texto: Parakeet v3 (onnx-asr) o Whisper (faster-whisper). También puede
+  pedírselo a la app Hex, por 127.0.0.1.
 * Traducción: Opus-MT o paquetes de Argos Translate (CTranslate2).
 * Mejora de la frase en el mismo idioma: Qwen2.5 (CTranslate2).
 * Texto a voz: Piper o NeuTTS Mini.
@@ -36,7 +37,7 @@ import wave
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-from seamless_driver.engines import catalog, polish, simultaneous
+from seamless_driver.engines import catalog, hex, polish, simultaneous
 
 # Las librerías pueden escribir avisos en stdout; el original se reserva para
 # el protocolo JSON.
@@ -44,6 +45,8 @@ _PROTOCOL_OUT = None
 
 RATE = 16000
 THREADS = max(1, min(8, os.cpu_count() or 4))
+HEX_TIMEOUT = 15.0  # más el doble de lo que dura el audio
+HEX_LOAD_TIMEOUT = 90.0
 NEUTTS_LIMIT = 220  # caracteres; cada llamada a NeuTTS habla como mucho 30 s
 
 
@@ -95,6 +98,12 @@ def pcm16_to_wav(pcm: bytes, rate: int) -> bytes:
         writer.setframerate(int(rate))
         writer.writeframes(pcm)
     return buffer.getvalue()
+
+
+def float32_to_wav(samples: Any) -> bytes:
+    import numpy as np
+
+    return pcm16_to_wav((np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes(), RATE)
 
 
 def split_sentences(text: str, limit: int = 400) -> list[str]:
@@ -261,6 +270,7 @@ class LocalModels:
         self._asr: tuple[str, Any] = ("", None)
         self._cache: dict[str, Any] = {}
         self._cloned: tuple | None = None
+        self.hex = hex.HexClient()
 
     @property
     def loaded(self) -> list[str]:
@@ -318,6 +328,21 @@ class LocalModels:
         except Exception as exc:
             raise WorkerError(f"Error en el reconocimiento de voz: {exc}") from exc
         return " ".join(" ".join(parts).split())
+
+    def transcribe_hex(self, audio: bytes, language: str, model: str) -> str:
+        samples = wav_to_float32(audio)
+        # Hasta 30 s, Hex usa el modelo que ya tiene cargado para dictar.
+        parts = [self.hex.transcribe(float32_to_wav(piece), language, model,
+                                     timeout=HEX_TIMEOUT + 2 * len(piece) / RATE)
+                 for piece in self._pieces(samples)]
+        return " ".join(" ".join(parts).split())
+
+    def warm_hex(self, language: str, model: str, keep: bool) -> None:
+        """Carga el modelo en Hex y, salvo con ``keep``, libera el reconocedor propio."""
+        self.hex.forget_failure()
+        self.hex.transcribe(pcm16_to_wav(bytes(2 * RATE), RATE), language, model, timeout=HEX_LOAD_TIMEOUT)
+        if not keep:
+            self._asr = ("", None)
 
     @staticmethod
     def _pieces(samples: Any) -> Iterator[Any]:
@@ -501,7 +526,7 @@ class LocalWorker:
         if command == "ping":
             return {**result, "loaded": self.models.loaded}
         if command == "warmup":
-            self.models._recognizer(asr)
+            self._warm_recognizer(request, source, asr)
             if source != target:  # en el mismo idioma no se traduce: solo se repite con otra voz
                 self.models._translators(mt, source, target)
             if request.get("improve"):
@@ -517,8 +542,8 @@ class LocalWorker:
         text = str(request.get("text") or "")
         if command in ("transcribe", "converse"):
             prefix = str(request.get("prefix") or "")
-            heard = "" if prefix and not request.get("audio_base64") else self.models.transcribe(
-                _decode(request), source, asr, str(request.get("vocabulary") or ""))
+            heard = "" if prefix and not request.get("audio_base64") else self._recognize(
+                request, source, asr, result)
             text = join_fragments(prefix, heard, source)
             if request.get("partial"):
                 if request.get("improve"):
@@ -545,6 +570,33 @@ class LocalWorker:
             result["audio_base64"] = "" if streaming else _encode(audio)
         result["latency_ms"] = round((time.monotonic() - started) * 1000)
         return result
+
+    def _warm_recognizer(self, request: dict[str, Any], source: str, asr: str) -> None:
+        if asr != "hex":
+            self.models._recognizer(asr)
+            return
+        try:
+            self.models.warm_hex(source, str(request.get("hex_model") or ""), bool(request.get("keep")))
+        except hex.HexError as exc:
+            fallback = str(request.get("asr_fallback") or "")
+            if not fallback:
+                raise WorkerError(f"No se pudo usar Hex: {exc}") from exc
+            self.models._recognizer(fallback)
+
+    def _recognize(self, request: dict[str, Any], source: str, asr: str, result: dict[str, Any]) -> str:
+        """Texto del audio. Si Hex falla se usa el otro motor y se anota en ``result``."""
+        audio = _decode(request)
+        if asr == "hex":
+            try:
+                return self.models.transcribe_hex(audio, source, str(request.get("hex_model") or ""))
+            except hex.HexError as exc:
+                asr = str(request.get("asr_fallback") or "")
+                if not asr:
+                    raise WorkerError(f"No se pudo usar Hex: {exc}") from exc
+                result.update(asr=asr, asr_problem=str(exc))
+        else:
+            self.models.hex.close()  # ya no se usa: libera su memoria
+        return self.models.transcribe(audio, source, asr, str(request.get("vocabulary") or ""))
 
     def _speak(self, request: dict[str, Any], text: str, target: str, tts: str, streaming: bool) -> bytes:
         return self.models.synthesize(
@@ -573,16 +625,13 @@ def _write_response(payload: dict[str, Any]) -> None:
     _PROTOCOL_OUT.flush()
 
 
-def main(argv: list[str] | None = None) -> int:
+def serve(worker: Any) -> int:
+    """Atiende peticiones JSON por stdin hasta que se cierre o llegue ``quit``."""
     global _PROTOCOL_OUT
     _PROTOCOL_OUT = sys.stdout.buffer
     sys.stdout = sys.stderr
-    parser = argparse.ArgumentParser(description="Motores locales de Seamless Driver")
-    parser.add_argument("--models", help="directorio de modelos")
-    args = parser.parse_args(argv)
     if hasattr(os, "nice"):
         os.nice(5)  # la reproducción de audio va antes que los modelos
-    worker = LocalWorker(Path(args.models).expanduser() if args.models else catalog.models_dir())
     for line in sys.stdin.buffer:
         if not line.strip():
             continue
@@ -598,6 +647,13 @@ def main(argv: list[str] | None = None) -> int:
             response = {"ok": False, "error": str(exc) or exc.__class__.__name__}
         _write_response(response)
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Motores locales de Seamless Driver")
+    parser.add_argument("--models", help="directorio de modelos")
+    args = parser.parse_args(argv)
+    return serve(LocalWorker(Path(args.models).expanduser() if args.models else catalog.models_dir()))
 
 
 if __name__ == "__main__":

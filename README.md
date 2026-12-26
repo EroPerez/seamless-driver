@@ -27,6 +27,7 @@ Se eligen en **Ajustes → Motores**:
 | Voz a texto | **Parakeet v3** (por defecto) | 25 europeos | 630 MB |
 | | **Whisper large-v3-turbo** | todos los de la app; admite vocabulario propio | 1,5 GB |
 | | **Whisper base** | todos los de la app, con menos precisión | 140 MB |
+| | **Hex** (opcional, app aparte) | los del modelo que tengas en Hex | — |
 | Traducción | **Opus-MT** (por defecto) | español ↔ inglés | 2 × 80 MB |
 | | **Argos Translate** | todos; entre dos que no son inglés, pasa por el inglés | 80–270 MB por sentido |
 | Texto a voz | **Piper** (por defecto) | todos menos el japonés, una voz por idioma | 20–80 MB por voz |
@@ -47,6 +48,22 @@ Tiempo por turno con una frase de 4 s, medido en un equipo de 4 núcleos sin GPU
 Por eso Parakeet es el motor por defecto. Whisper turbo conviene para idiomas no
 europeos, para nombres y marcas (con **Vocabulario para Whisper**) o en equipos
 más potentes.
+
+### Usar los modelos de Hex
+
+Si tienes [Hex](https://github.com/anomalyco/hex) instalado o abierto, puedes elegirlo
+en **Ajustes → Motores → Reconocimiento de voz** y usar los modelos que ya hayas
+descargado en él. Seamless Driver no los descarga.
+
+- Si Hex está abierto se usa su API local; si está cerrado, se arranca solo su
+  servicio de reconocimiento. El audio va por `127.0.0.1` y no sale del equipo.
+- **Modelo de Hex** permite elegir otro distinto del que usas para dictar. Si no admite
+  el idioma, se usa otro que lo admita.
+- Si Hex falla o tarda demasiado, el turno se reconoce con otro motor instalado, el
+  historial muestra el aviso y no se vuelve a intentar durante 30 segundos.
+- El modo simultáneo sigue usando Parakeet, porque necesita el tiempo de cada palabra.
+- Dictar con Hex durante una llamada puede retrasar la traducción: su dictado va antes.
+- El vocabulario de Ajustes es solo para Whisper; Hex usa el suyo.
 
 **Idiomas:** albanés, alemán, árabe, bengalí, búlgaro, catalán, checo, chino,
 coreano, danés, eslovaco, esloveno, español, estonio, euskera, finés, francés,
@@ -200,6 +217,8 @@ Otras opciones:
 
 - `--models-source /ruta/a/modelos` copia los modelos de otra instalación.
 - `--skip-models` actualiza solo la app.
+- `--with-openvoice` añade la [clonación con OpenVoice](#clonar-una-voz-con-openvoice). En
+  Windows y macOS, la misma opción vale para `install_windows.bat` y `portable.py`.
 - `SEAMLESS_DRIVER_LOCAL_PYTHON` elige el intérprete para crear el entorno.
 
 ### NeuTTS Mini
@@ -333,8 +352,11 @@ src/seamless_driver/
                capture.py    captura y reproducción en cada sistema
   engines/     catalog.py    motores, idiomas y voces
                models.json   modelos con versión y SHA-256
+               hex.py        conexión con la app Hex, si está
                local.py      elige los motores y habla con el proceso que los ejecuta
                local_worker.py  proceso que carga los modelos (entorno privado)
+               openvoice.py  clonación con OpenVoice: rutas, idiomas y cliente
+               voice_cloner.py  proceso de OpenVoice (venv-openvoice)
   web/         daemon.py     servicio local en 127.0.0.1:8766
                server.py     rutas HTTP de las herramientas
                static/       interfaz web
@@ -363,7 +385,8 @@ de servidores de versiones anteriores se ignoran.
 
 | Clave | Por defecto | Uso |
 |---|---|---|
-| `asr_engine` | `parakeet` | `parakeet`, `whisper-turbo` o `whisper-base` |
+| `asr_engine` | `parakeet` | `parakeet`, `whisper-turbo`, `whisper-base` o `hex` |
+| `hex_model` | vacío | modelo de Hex (vacío = el elegido en Hex) |
 | `mt_engine` | `opus` | `opus` o `argos` |
 | `tts_engine` | `piper` | `piper` o `neutts` |
 | `vocabulary` | vacío | nombres y marcas para Whisper, separados por comas |
@@ -372,6 +395,7 @@ de servidores de versiones anteriores se ignoran.
 | `improve` | `false` | con el mismo idioma en los dos lados, corrige y reformula lo que dices |
 | `voice_clone` | `false` | usar tu voz en lo que oye la persona remota |
 | `voice_reference` / `voice_transcript` | vacío | WAV con tu voz y su texto exacto |
+| `openvoice_checkpoints` | vacío | carpeta `checkpoints_v2` de OpenVoice (vacío = la que descarga el instalador) |
 | `streaming` | `true` | puente de escritorio por fragmentos con salida PCM persistente |
 | `simultaneous` | `false` | traduce mientras se habla; tiene prioridad sobre `streaming` y necesita Parakeet |
 | `stream_chunk_ms` | `4000` | máximo por fragmento continuo (1500–10000 ms) |
@@ -408,6 +432,7 @@ equipo. La app de escritorio usa estos endpoints JSON:
 | `GET /api/devices` | micrófonos y salidas físicas detectados |
 | `POST /api/devices/refresh` | recrea/comprueba dispositivos virtuales y actualiza la lista |
 | `GET /api/catalog` | motores, idiomas y voces, con lo que está instalado |
+| `GET /api/hex/models` | modelos descargados en Hex |
 | `GET /api/version` | versión y estado básico del servicio |
 | `GET /` | interfaz web (`src/seamless_driver/web/static/index.html`) |
 | `POST /api/voice-reference` | guarda el WAV de referencia y devuelve su ruta y su texto |
@@ -419,6 +444,7 @@ equipo. La app de escritorio usa estos endpoints JSON:
 | `POST /api/turns/clear` | limpia el historial de turnos |
 | `POST /api/translate` | traduce `text` de `source_lang` a `target_lang` |
 | `POST /api/tts` | devuelve un WAV con `text` leído en `target_lang` |
+| `POST /api/voice-clone` | WAV con `text` leído en `target_lang` con la voz de referencia, a `speed` (0,5–2), con OpenVoice |
 | `POST /api/asr?language=` | transcribe el audio del cuerpo |
 | `POST /api/s2st?source_lang=&target_lang=` | traduce el audio del cuerpo: texto y audio en base64 |
 
@@ -450,6 +476,7 @@ python3 src/seamless_driver/cli.py status
 python3 src/seamless_driver/cli.py translate "Buenos días" --from spa --to eng
 python3 src/seamless_driver/cli.py transcribe turno.wav --lang spa
 python3 src/seamless_driver/cli.py speak "Hola a todos" --lang spa -o hola.wav
+python3 src/seamless_driver/cli.py clone "Hola a todos" --reference mi-voz.wav --lang spa -o clon.wav
 python3 src/seamless_driver/cli.py speech turno.wav --from spa --to eng -o traduccion.wav
 python3 src/seamless_driver/cli.py config mt_engine=argos language_b=fra
 ```
@@ -554,7 +581,53 @@ una imitación de tu timbre, no una copia exacta. Si algo falla antes de empezar
 sonar, el turno continúa con la voz normal. La grabación no sale del equipo. Usa
 solo tu propia voz o la de alguien que te haya dado permiso.
 
+## Clonar una voz con OpenVoice
+
+Lee cualquier texto con el timbre de una grabación, usando OpenVoice V2 y MeloTTS en
+la CPU y sin conexión. Es opcional y va aparte de las llamadas, que siguen usando
+NeuTTS Mini. Se instala con:
+
+```sh
+./install.sh --with-openvoice   # unos 5 GB más con español e inglés
+```
+
+Crea el entorno `venv-openvoice/`, separado porque sus dependencias chocan con las de
+los demás motores. Después se usa desde la terminal o con el servicio en marcha, que
+toma la grabación elegida en **Ajustes**:
+
+```sh
+python3 src/seamless_driver/cli.py clone "Hola a todos" --reference mi-voz.mp3 --lang spa -o clon.wav
+
+curl -X POST http://127.0.0.1:8766/api/voice-clone -H 'Content-Type: application/json' \
+  -d '{"text": "Hola a todos", "target_lang": "spa", "speed": 1.0}' -o clon.wav
+```
+
+- **Grabación:** WAV o MP3 con más de 5 segundos de voz, sin contar los silencios. No
+  hace falta su texto. El timbre extraído se guarda en `~/.config/seamless-driver/voices/`
+  y no se vuelve a calcular mientras el archivo sea el mismo.
+- **Idiomas:** español, inglés, francés, chino y japonés. El acento es el de la voz base
+  de MeloTTS; solo se copia el timbre. Los demás idiomas dan un error.
+- **Memoria:** los modelos quedan cargados hasta que se detiene el servicio: unos 2 GB
+  con un idioma y 3 GB con español e inglés.
+- **Marca de agua:** OpenVoice puede ocultar una marca inaudible en el audio; aquí está
+  desactivada, porque exige descargar otro modelo.
+- **Licencia:** OpenVoice y MeloTTS son MIT, también para uso comercial.
+
+Comparación en 4 núcleos sin GPU, con tres voces y una frase de 4 a 6 segundos:
+
+| | OpenVoice V2 | NeuTTS Mini |
+|---|---|---|
+| Tiempo hasta el primer sonido | 1,7–3,3 s | menos de 0,1 s |
+| Parecido con la voz original (Resemblyzer; 1 = idéntica) | 0,71–0,77 | 0,77–0,86 |
+| Parecido entre dos personas distintas | 0,50–0,58 | 0,50–0,58 |
+
+Por eso las llamadas usan NeuTTS Mini. OpenVoice conviene si no aceptas las condiciones
+de NeuTTS Mini o su licencia no te sirve. Usa solo tu voz o la de alguien que te haya
+dado permiso.
+
 ## Pruebas
+
+Para probar a mano Hex y OpenVoice, sigue [esta guía](docs/probar-hex-y-openvoice.md).
 
 ```sh
 python3 -m unittest discover -s tests -v

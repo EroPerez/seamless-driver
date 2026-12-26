@@ -22,6 +22,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "language_a": "spa",
     "language_b": "eng",
     "asr_engine": "parakeet",
+    "hex_model": "",  # vacío: el elegido en Hex
     "mt_engine": "opus",
     "tts_engine": "piper",
     "voice_a": "",  # voces de NeuTTS Mini; vacío elige la del idioma
@@ -44,6 +45,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "voice_clone": False,
     "voice_reference": "",
     "voice_transcript": "",
+    "openvoice_checkpoints": "",  # carpeta checkpoints_v2; vacío usa la que descarga el instalador
     "min_utterance_ms": 350,
     "max_utterance_ms": 12000,
     "auto_turn": True,
@@ -128,7 +130,9 @@ def validate_config(raw: dict[str, Any]) -> dict[str, Any]:
         "voice_clone": _as_bool(merged["voice_clone"]),
         "voice_reference": str(merged.get("voice_reference") or "").strip(),
         "voice_transcript": " ".join(str(merged.get("voice_transcript") or "").split()),
+        "openvoice_checkpoints": str(merged.get("openvoice_checkpoints") or "").strip(),
         "vocabulary": " ".join(str(merged.get("vocabulary") or "").split()),
+        "hex_model": str(merged["hex_model"] or "").strip(),
         "min_utterance_ms": _as_int(merged["min_utterance_ms"], "min_utterance_ms", 100, 3000),
         "max_utterance_ms": _as_int(merged["max_utterance_ms"], "max_utterance_ms", 1000, 30000),
         "auto_turn": _as_bool(merged["auto_turn"]),
