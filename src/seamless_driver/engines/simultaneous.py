@@ -49,18 +49,21 @@ def words_with_times(tokens: list[str], starts: list[float]) -> tuple[list[str],
     return words, times
 
 
-def _sentence_end(words: list[str], stable: int, seconds: float, final: bool, started: bool) -> int | None:
-    """Índice de la última palabra de la primera frase completa."""
+def _sentence_end(words: list[str], stable: int, seconds: float, final: bool, covered: int) -> int | None:
+    """Índice de la última palabra de la primera frase completa.
+
+    Nunca cae dentro de las ``covered`` palabras ya traducidas en voz alta: se repetirían.
+    """
     for index, word in enumerate(words[:stable]):
         # El reconocedor pone punto donde se acaba el audio: solo vale si hay más detrás.
-        if word.endswith(SENTENCE_END) and index + 1 < stable:
+        if word.endswith(SENTENCE_END) and covered <= index + 1 < stable:
             return index
     if final:
         return len(words) - 1
-    if seconds >= MAX_SENTENCE_S and stable:
-        commas = [index for index, word in enumerate(words[:stable]) if word.endswith((",", ";", ":"))]
-        # Si ya se dijo parte, cortar en una coma anterior la repetiría.
-        return commas[-1] if commas and not started else stable - 1
+    if seconds >= MAX_SENTENCE_S and stable and stable >= covered:
+        commas = [index for index, word in enumerate(words[:stable])
+                  if index + 1 >= covered and word.endswith((",", ";", ":"))]
+        return commas[-1] if commas else stable - 1
     return None
 
 
@@ -77,13 +80,14 @@ def advance(words: list[str], times: list[float], seconds: float, state: dict[st
     """
     state = state or {}
     spoken, before = list(state.get("spoken") or []), list(state.get("draft") or [])
+    covered = int(state.get("covered") or 0)
     result: dict[str, Any] = {"source_text": " ".join(words), "translated_text": " ".join(spoken), "say": "",
                               "closed": final, "cut_s": seconds if final else 0.0, "more": False,
-                              "state": {"heard": words, "spoken": spoken, "draft": before}}
+                              "state": {"heard": words, "spoken": spoken, "draft": before, "covered": covered}}
     if not words:
         return result
     stable = len(words) if final else agreement(state.get("heard") or [], words)
-    end = _sentence_end(words, stable, seconds, final, bool(spoken))
+    end = _sentence_end(words, stable, seconds, final, covered)
     closing = end is not None
     ready = words[:end + 1] if closing else words[:stable]
     if not closing and (whole or len(ready) < MIN_SOURCE_WORDS):
@@ -93,9 +97,9 @@ def advance(words: list[str], times: list[float], seconds: float, state: dict[st
     limit = len(draft) if closing else min(agreement(before, draft), len(draft) - HOLD_WORDS)
     if limit > len(spoken) and (closing or limit - len(spoken) >= min_words):
         result["say"] = " ".join(draft[len(spoken):limit])
-        spoken = draft[:limit]
+        spoken, covered = draft[:limit], len(ready)
     result.update(translated_text=" ".join(spoken), closed=closing)
-    result["state"] = {"heard": words, "spoken": spoken, "draft": draft}
+    result["state"] = {"heard": words, "spoken": spoken, "draft": draft, "covered": covered}
     if closing:
         rest = words[end + 1:]
         result["source_text"] = text
