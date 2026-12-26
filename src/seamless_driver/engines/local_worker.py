@@ -462,7 +462,8 @@ class LocalWorker:
             return {**result, "loaded": self.models.loaded}
         if command == "warmup":
             self.models._recognizer(asr)
-            self.models._translators(mt, source, target)
+            if source != target:  # en el mismo idioma no se traduce: solo se repite con otra voz
+                self.models._translators(mt, source, target)
             self.models._neutts() if tts == "neutts" else self.models._piper(target)
             return {**result, "loaded": self.models.loaded}
         if command == "follow":

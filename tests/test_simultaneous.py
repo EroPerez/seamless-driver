@@ -12,6 +12,7 @@ from seamless_driver.audio.bridge import AudioBridge, LiveSegmenter, pcm16_to_wa
 from seamless_driver.core.config import ConfigStore, validate_config
 from seamless_driver.engines import local, simultaneous
 from seamless_driver.engines.local import LiveStep
+from seamless_driver.engines.local_worker import LocalWorker
 
 ECHO = lambda text, spoken: spoken + text.split()[len(spoken):]  # noqa: E731
 
@@ -77,6 +78,15 @@ class AdvanceTests(unittest.TestCase):
 
     def test_silence_says_nothing(self):
         self.assertEqual(step("", final=True, seconds=1)["say"], "")
+
+
+class SameLanguageTests(unittest.TestCase):
+    def test_warmup_does_not_ask_for_a_translator(self):
+        worker = LocalWorker(Path("sin-modelos"))
+        worker.models = mock.Mock(loaded=["parakeet"])
+        worker.handle({"cmd": "warmup", "source": "en", "target": "en", "asr": "parakeet", "tts": "piper"})
+        worker.models._translators.assert_not_called()
+        worker.models._piper.assert_called_once_with("en")
 
 
 class LiveSegmenterTests(unittest.TestCase):
