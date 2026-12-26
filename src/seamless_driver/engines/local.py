@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from seamless_driver.engines import catalog, polish
+from seamless_driver.engines import catalog, hex, polish
 from seamless_driver.engines.catalog import ENGINES, LANGUAGE_INFO, LAYERS, models_dir
 from seamless_driver.paths import ROOT
 
@@ -101,6 +101,8 @@ def ready_languages() -> list[str]:
 def installed_engines() -> list[str]:
     """Motores con algún modelo instalado."""
     names = {name.split("/")[0] for name in present()}
+    if hex.available():
+        names.add("hex")
     return [engine for layer in ENGINES.values() for engine in layer if engine in names]
 
 
@@ -125,6 +127,10 @@ def plan(cfg: dict[str, Any], source: str, target: str, layers: tuple[str, ...] 
         if layer == "mt" and source == target:
             continue
         engine = catalog.pick(layer, cfg[f"{layer}_engine"], source, target, present())
+        if layer == "asr" and cfg["asr_engine"] == "hex" and hex.available():
+            # El otro motor, si lo hay, cubre los fallos de Hex.
+            chosen |= {"asr": "hex", "hex_model": cfg["hex_model"], "asr_fallback": engine}
+            continue
         if not engine:
             codes = ",".join(dict.fromkeys(catalog.language_code(code) for code in (source, target)))
             names = " → ".join(LANGUAGE_INFO[code].name.lower() for code in codes.split(","))
@@ -152,10 +158,15 @@ def improve_problem(source: str) -> str:
     return "" if polish.MODEL in present() else "falta su modelo; repite la instalación para descargarlo."
 
 
+def _live_config(cfg: dict[str, Any]) -> dict[str, Any]:
+    """Hex no da los tiempos de cada palabra, así que en simultáneo se usa Parakeet."""
+    return {**cfg, "asr_engine": "parakeet"} if cfg["asr_engine"] == "hex" else cfg
+
+
 def simultaneous_ready(cfg: dict[str, Any], source: str, target: str) -> bool:
     """El modo simultáneo relee la frase sin parar: solo Parakeet es bastante rápido."""
     try:
-        return plan(cfg, source, target)["asr"] == "parakeet"
+        return plan(_live_config(cfg), source, target)["asr"] == "parakeet"
     except LocalPipelineError:
         return False
 
@@ -439,7 +450,10 @@ class LocalPipeline:
         for pair in (("language_a", "language_b"), ("language_b", "language_a")):
             source, target = (cfg[key] for key in pair)
             improve = improves(cfg, source, target) and not improve_problem(source)
-            self._request({"cmd": "warmup", "improve": improve, **plan(cfg, source, target)}, timeout=timeout)
+            live = cfg["simultaneous"] and simultaneous_ready(cfg, source, target)
+            chosen = plan(_live_config(cfg) if live else cfg, source, target)
+            self._request({"cmd": "warmup", "improve": improve, "keep": cfg["simultaneous"], **chosen},
+                          timeout=timeout)
 
     def transcribe(self, audio: bytes, *, language: str, cfg: dict[str, Any], timeout: float = FILE_TIMEOUT) -> str:
         return str(self._request({
@@ -558,6 +572,9 @@ class LocalPipeline:
         reply, warnings, chosen, emitted = self._voiced(
             request, chosen, cfg=cfg, source_lang=source_lang, target_lang=target_lang, clone=clone, improve=improve,
             on_audio=on_audio, timeout=timeout)
+        if reply.get("asr"):  # Hex falló y se usó el otro motor
+            chosen = {**chosen, "asr": str(reply["asr"])}
+            warnings.append(f"No se pudo usar Hex: {reply.get('asr_problem') or ''}")
         speech = self._audio(reply)
         if not speech and not emitted and reply.get("translated_text"):
             raise LocalPipelineError("El motor local devolvió audio vacío.")

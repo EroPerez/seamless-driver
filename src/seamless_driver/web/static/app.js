@@ -2061,9 +2061,33 @@
     const row = comboRow(key, title, " ", engines.map((item) => [item.id, item.name]), { changed: () => {
       const item = engines.find((engine) => engine.id === settings[key]?.get());
       if (item) row.querySelector("small").textContent = t(item.about) + missing(item.id);
+      if (layer === "asr") renderHexModels();
       renderVoiceRows();
     } });
     return row;
+  }
+
+  // Los modelos se piden al elegir Hex: si está cerrado tarda unos segundos.
+  let hexLoaded = false;
+  async function renderHexModels() {
+    const field = settings.hex_model;
+    if (!field) return;
+    const row = $("cfg-hex_model").closest(".row-item");
+    row.hidden = settings.asr_engine.get() !== "hex";
+    if (row.hidden) hexLoaded = false;
+    if (row.hidden || hexLoaded || !catalog.installed.includes("hex")) return;
+    hexLoaded = true;
+    const note = row.querySelector("small");
+    try {
+      const { models } = await api("/api/hex/models");
+      const current = field.get();
+      const items = models.map((model) => [model.id, model.name]);
+      if (current && !models.some((model) => model.id === current)) items.push([current, t("{0} (no disponible)", current)]);
+      field.fill([["", t("El elegido en Hex")], ...items], current);
+      note.textContent = t("Solo se muestran los que ya has descargado en Hex.");
+    } catch (err) {
+      note.textContent = window.I18n.notice(err.message);
+    }
   }
 
   // Las voces a elegir son de NeuTTS Mini y dependen del idioma de cada lado.
@@ -2082,6 +2106,7 @@
   function buildSettings() {
     group(t("Motores"), t("Todos funcionan en este equipo. Si el elegido no admite un idioma, se usa otro que esté instalado."),
       engineRow("asr", t("Reconocimiento de voz")),
+      comboRow("hex_model", t("Modelo de Hex"), t("Solo se muestran los que ya has descargado en Hex."), [["", t("El elegido en Hex")]]),
       engineRow("mt", t("Traducción")),
       engineRow("tts", t("Voz")),
       entryRow("vocabulary", t("Vocabulario para Whisper"), t("Nombres y marcas, separados por comas")));

@@ -20,6 +20,7 @@ from typing import Any
 from seamless_driver.paths import ROOT
 from seamless_driver.i18n import EN, ICONS
 from seamless_driver.core.config import ConfigStore
+from seamless_driver.engines import hex
 from seamless_driver.engines import local as local_pipeline
 from seamless_driver.engines.catalog import ENGINES, LANGUAGE_INFO, NEUTTS_VOICES
 
@@ -157,6 +158,11 @@ class SeamlessHandler(BaseHTTPRequestHandler):
                                         for key, engine in options.items()] for layer, options in ENGINES.items()},
                     "voices": NEUTTS_VOICES,
                 })
+            elif parsed.path == "/api/hex/models":
+                try:
+                    self._json({"models": hex.models()})
+                except hex.HexError as exc:
+                    raise ApiError(f"No se pudo usar Hex: {exc}", 502, "engine_error") from exc
             else:
                 self._error_json(404, "ruta no encontrada", "not_found")
         except ApiError as exc:

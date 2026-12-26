@@ -27,6 +27,7 @@ Se eligen en **Ajustes → Motores**:
 | Voz a texto | **Parakeet v3** (por defecto) | 25 europeos | 630 MB |
 | | **Whisper large-v3-turbo** | todos los de la app; admite vocabulario propio | 1,5 GB |
 | | **Whisper base** | todos los de la app, con menos precisión | 140 MB |
+| | **Hex** (opcional, app aparte) | los del modelo que tengas en Hex | — |
 | Traducción | **Opus-MT** (por defecto) | español ↔ inglés | 2 × 80 MB |
 | | **Argos Translate** | todos; entre dos que no son inglés, pasa por el inglés | 80–270 MB por sentido |
 | Texto a voz | **Piper** (por defecto) | todos menos el japonés, una voz por idioma | 20–80 MB por voz |
@@ -47,6 +48,22 @@ Tiempo por turno con una frase de 4 s, medido en un equipo de 4 núcleos sin GPU
 Por eso Parakeet es el motor por defecto. Whisper turbo conviene para idiomas no
 europeos, para nombres y marcas (con **Vocabulario para Whisper**) o en equipos
 más potentes.
+
+### Usar los modelos de Hex
+
+Si tienes [Hex](https://github.com/anomalyco/hex) instalado o abierto, puedes elegirlo
+en **Ajustes → Motores → Reconocimiento de voz** y usar los modelos que ya hayas
+descargado en él. Seamless Driver no los descarga.
+
+- Si Hex está abierto se usa su API local; si está cerrado, se arranca solo su
+  servicio de reconocimiento. El audio va por `127.0.0.1` y no sale del equipo.
+- **Modelo de Hex** permite elegir otro distinto del que usas para dictar. Si no admite
+  el idioma, se usa otro que lo admita.
+- Si Hex falla o tarda demasiado, el turno se reconoce con otro motor instalado, el
+  historial muestra el aviso y no se vuelve a intentar durante 30 segundos.
+- El modo simultáneo sigue usando Parakeet, porque necesita el tiempo de cada palabra.
+- Dictar con Hex durante una llamada puede retrasar la traducción: su dictado va antes.
+- El vocabulario de Ajustes es solo para Whisper; Hex usa el suyo.
 
 **Idiomas:** albanés, alemán, árabe, bengalí, búlgaro, catalán, checo, chino,
 coreano, danés, eslovaco, esloveno, español, estonio, euskera, finés, francés,
@@ -333,6 +350,7 @@ src/seamless_driver/
                capture.py    captura y reproducción en cada sistema
   engines/     catalog.py    motores, idiomas y voces
                models.json   modelos con versión y SHA-256
+               hex.py        conexión con la app Hex, si está
                local.py      elige los motores y habla con el proceso que los ejecuta
                local_worker.py  proceso que carga los modelos (entorno privado)
   web/         daemon.py     servicio local en 127.0.0.1:8766
@@ -363,7 +381,8 @@ de servidores de versiones anteriores se ignoran.
 
 | Clave | Por defecto | Uso |
 |---|---|---|
-| `asr_engine` | `parakeet` | `parakeet`, `whisper-turbo` o `whisper-base` |
+| `asr_engine` | `parakeet` | `parakeet`, `whisper-turbo`, `whisper-base` o `hex` |
+| `hex_model` | vacío | modelo de Hex (vacío = el elegido en Hex) |
 | `mt_engine` | `opus` | `opus` o `argos` |
 | `tts_engine` | `piper` | `piper` o `neutts` |
 | `vocabulary` | vacío | nombres y marcas para Whisper, separados por comas |
@@ -408,6 +427,7 @@ equipo. La app de escritorio usa estos endpoints JSON:
 | `GET /api/devices` | micrófonos y salidas físicas detectados |
 | `POST /api/devices/refresh` | recrea/comprueba dispositivos virtuales y actualiza la lista |
 | `GET /api/catalog` | motores, idiomas y voces, con lo que está instalado |
+| `GET /api/hex/models` | modelos descargados en Hex |
 | `GET /api/version` | versión y estado básico del servicio |
 | `GET /` | interfaz web (`src/seamless_driver/web/static/index.html`) |
 | `POST /api/voice-reference` | guarda el WAV de referencia y devuelve su ruta y su texto |
