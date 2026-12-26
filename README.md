@@ -18,6 +18,22 @@ usa al instalar, para descargar los programas y los modelos.
 - Funciona con Zoom, Google Meet, Discord, navegadores y cualquier app que
   permita elegir micrófono y altavoz del sistema.
 
+## Qué puedes hacer
+
+| Capacidad | Para qué sirve | Dónde se activa | De serie |
+|---|---|---|---|
+| [Traducción por fragmentos](#streaming-en-el-puente-de-escritorio) | traduce en cada pausa, sin esperar a que acabe la intervención | Ajustes → Puente de audio y detección de voz | sí |
+| [Modo simultáneo](#modo-simultáneo) | traduce mientras se habla, con subtítulos en vivo de lo que va oyendo | Ajustes → Puente de audio y detección de voz | no |
+| [Mejorar lo que digo](#mejorar-lo-que-dices) | con el mismo idioma en los dos lados, corrige y reformula tus frases | Ajustes → Idiomas y voces | no |
+| [Usar tu voz](#usar-tu-voz) | la otra persona oye la traducción con una imitación de tu voz (NeuTTS Mini) | Ajustes → Idiomas y voces | no |
+| [Clonar una voz con OpenVoice](#clonar-una-voz-con-openvoice) | lee cualquier texto con tu voz, fuera de las llamadas | Menú ☰ → Archivos y voz | instalación aparte |
+| [Hex](#usar-los-modelos-de-hex) | reconoce la voz con los modelos que ya tengas en esa app | Ajustes → Motores | no |
+| [Apagar el micrófono](#apagar-el-micrófono) | deja de captar tu voz sin cortar la llamada | botón en Llamada | — |
+| [Ajustes óptimos con un agente (MCP)](#pedir-a-un-agente-los-ajustes-óptimos-mcp) | un agente mide tu equipo y propone la mejor configuración | terminal, en tu cliente MCP | se conecta aparte |
+
+El modo simultáneo necesita Parakeet: con Hex elegido, lo usa en su lugar; con Whisper, se
+traduce por fragmentos. «Mejorar lo que digo» solo actúa si no hay que traducir.
+
 ## Motores
 
 Se eligen en **Ajustes → Motores**:
@@ -305,8 +321,8 @@ comportamiento habitual del gestor de ventanas.
 
 ## Interfaz
 
-- **Llamada**: estado del servicio y de los motores, botón para iniciar o detener el
-  puente, guía de dispositivos virtuales, medidores de nivel y estado de los
+- **Llamada**: estado del servicio y de los motores, botones para iniciar o detener el
+  puente y para apagar tu micrófono, guía de dispositivos virtuales, medidores de nivel y estado de los
   lados A (tú) y B (persona remota), latencia de cada lado e historial de
   turnos.
 - **Subtítulos**: vista grande de la última frase original y traducida, y
@@ -315,9 +331,10 @@ comportamiento habitual del gestor de ventanas.
 - **Sistema**: información del servicio local, estado de los dispositivos
   virtuales de PipeWire, motores e idiomas instalados y lista de
   micrófonos y salidas físicas detectados.
-- **Menú ☰**: conversación en este equipo, traducir texto y archivos y voz
-  (`desktop/tools.py`).
-- **Ajustes**: motores, vocabulario, idiomas y voces, dispositivos físicos, parámetros VAD y subtítulos. Los
+- **Menú ☰**: conversación en este equipo, traducir texto, y archivos y voz, donde también
+  se lee un texto con tu voz mediante OpenVoice (`desktop/tools.py`).
+- **Ajustes**: motores y modelo de Hex, vocabulario, idiomas y voces, mejora de tus frases,
+  grabación de referencia, dispositivos físicos, modo simultáneo, parámetros VAD y subtítulos. Los
   cambios se guardan automáticamente; los de dispositivos y VAD se aplican al
   reiniciar el puente.
 
@@ -360,6 +377,9 @@ src/seamless_driver/
   web/         daemon.py     servicio local en 127.0.0.1:8766
                server.py     rutas HTTP de las herramientas
                static/       interfaz web
+  mcp/         server.py     servidor MCP para agentes
+               tools.py      herramientas: consultar, grabar, medir y aplicar
+               bench.py      medida de una combinación con el puente real
   desktop/     app.py        app GTK4 + libadwaita
                tools.py      conversación, texto y archivos de voz
                combo.py      fila con lista desplegable y buscador
@@ -487,6 +507,44 @@ El servicio local también se puede ejecutar a mano:
 python3 src/seamless_driver/web/daemon.py --port 8766 --config ~/.config/seamless-driver/config.json
 python3 src/seamless_driver/web/daemon.py --teardown-audio   # descarga los dispositivos virtuales
 ```
+
+## Pedir a un agente los ajustes óptimos (MCP)
+
+La app incluye un servidor [MCP](https://modelcontextprotocol.io) para que un agente, como
+Claude Code, mida tu equipo y encuentre los mejores ajustes. En Linux, con la app instalada:
+
+```sh
+claude mcp add --scope user seamless-driver -- \
+  python3 ~/.local/share/seamless-driver/src/seamless_driver/mcp/server.py
+```
+
+En Windows y macOS usa el Python de la carpeta del proyecto (`venv\Scripts\python.exe` o
+`venv/bin/python`) y la ruta completa de `src/seamless_driver/mcp/server.py`. Otros clientes
+MCP necesitan esa misma orden, por entrada y salida estándar.
+
+Después, con el puente detenido, abre el agente y escribe algo como «encuentra los ajustes óptimos de Seamless Driver;
+prefiero rapidez», o usa `/mcp__seamless-driver__optimizar` en Claude Code.
+
+| Herramienta | Qué hace |
+|---|---|
+| `get_status` | equipo, motores que se pueden usar, ajustes actuales y muestras de voz |
+| `get_call_stats` | retardos, avisos y errores de los últimos turnos de la llamada |
+| `record_sample` | graba tu micrófono mientras lees un texto, y propone un umbral de voz |
+| `measure` | prueba una combinación de ajustes sin guardarla |
+| `apply_settings` | guarda los ajustes que aceptes y devuelve los anteriores para deshacerlo |
+
+- **Qué mide:** la espera hasta la primera voz traducida, lo que tarda en acabar, los cortes,
+  el error de reconocimiento y, en Linux, el procesador y la memoria. La grabación pasa por el mismo puente
+  que una llamada, a velocidad normal: cada medida tarda unos 15 segundos, más la carga de los motores.
+- **Tu voz:** sin una muestra tuya se usa una voz sintética, muy limpia, que reconoce bien
+  cualquier motor. Graba la muestra para que el resultado valga para tu micrófono. Se guarda en
+  `~/.config/seamless-driver/tuning/`.
+- **Durante una llamada** no se puede medir ni grabar.
+- **Privacidad:** el audio no sale del equipo, y las herramientas no devuelven lo que se dijo en
+  las llamadas ni en tu muestra. El agente sí recibe los ajustes (incluido el vocabulario), las medidas y los textos de
+  la voz sintética; si usa un modelo en Internet, esos datos van a su proveedor.
+- **Lo que no puede cambiar:** idiomas, dispositivos de audio y rutas de archivos.
+- **La calidad de la traducción no se mide:** el agente la juzga leyendo el texto.
 
 ## Streaming en el puente de escritorio
 

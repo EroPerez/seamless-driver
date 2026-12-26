@@ -298,6 +298,12 @@ class LocalPipeline:
         with self._lock:
             self._close_locked()
 
+    @property
+    def pid(self) -> int | None:
+        """Proceso de los motores, si está en marcha."""
+        proc = self._proc
+        return proc.pid if proc is not None and proc.poll() is None else None
+
     def matches_environment(self) -> bool:
         return (
             self._models_dir == models_dir()
