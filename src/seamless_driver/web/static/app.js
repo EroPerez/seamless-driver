@@ -1602,6 +1602,26 @@
     render();
   }
 
+  async function toggleMute() {
+    try {
+      state = await api(`/api/bridge/${state && state.bridge.muted ? "unmute" : "mute"}`, { method: "POST" });
+    } catch (err) {
+      showToast(t("No se pudo cambiar el micrófono: {0}", err.message));
+    }
+    render();
+  }
+
+  function renderMuteButton(muted) {
+    const button = $("muteBtn");
+    const label = muted ? t("Encender micrófono") : t("Apagar micrófono");
+    if (button.textContent !== label) {
+      button.textContent = label;
+      window.I18n.decorate(button.parentElement);
+    }
+    button.disabled = !online;
+    button.classList.toggle("destructive", muted);
+  }
+
   function renderBridgeButton(running) {
     const button = $("bridgeBtn");
     const label = pending ? (running ? t("Deteniendo…") : t("Iniciando…"))
@@ -1741,13 +1761,19 @@
       : t("Inicia el puente para traducir tu voz y la de la persona remota."));
     setError($("heroError"), bridge.error || "");
     renderBridgeButton(running);
+    renderMuteButton(bridge.muted);
+    const { enabled, problem } = local.voice;
+    setText("voiceNote", problem ? t("No se usa tu voz: {0}", t(problem))
+      : enabled ? t("La persona remota oye tu voz imitada.")
+        : t("La persona remota oye una voz estándar. Para que oiga la tuya, actívala en Ajustes → Idiomas y voces."));
 
     for (const side of ["a", "b"]) {
       const panel = $(`side-${side}`);
       const part = (key) => panel.querySelector(`[data-k="${key}"]`);
       const info = bridge.sides[side] || {};
       const sideState = running ? info.state || "idle" : "idle";
-      setPill(part("state"), STATE_LABELS[sideState], STATE_KINDS[sideState] || "idle");
+      if (side === "a" && bridge.muted && ["idle", "listening"].includes(sideState)) setPill(part("state"), t("Micrófono apagado"), "error");
+      else setPill(part("state"), STATE_LABELS[sideState], STATE_KINDS[sideState] || "idle");
       const [from, to] = side === "a" ? [config.language_a, config.language_b] : [config.language_b, config.language_a];
       part("lang").textContent = `${langLabel(from)} → ${langLabel(to)}`;
       part("level").style.width = `${running ? Math.min(1, bridge.levels[side] || 0) * 100 : 0}%`;
@@ -1797,6 +1823,8 @@
     setText("heroDesc", t("Iniciando o reconectando con el servicio local de Seamless Driver…"));
     setText("heroApi", t("Motores locales: sin comprobar"));
     renderBridgeButton(false);
+    renderMuteButton(false);
+    setText("voiceNote", "");
     for (const side of ["a", "b"]) {
       setPill($(`side-${side}`).querySelector('[data-k="state"]'), t("Sin conexión"), "error");
     }
@@ -1980,7 +2008,7 @@
   }
 
   function voiceRow() {
-    const row = makeEl("div", "row-item");
+    const row = makeEl("div", "row-item voice-row");
     row.appendChild(rowText(t("Grabación de referencia"), t("WAV de 3 a 20 segundos, mejor de 5 a 8, en tu idioma y sin ruido.")));
     const label = makeEl("span", "muted", t("Sin archivo"));
     const file = makeEl("input");
@@ -2003,6 +2031,24 @@
     });
     row.append(label, button(t("Elegir WAV…"), () => file.click()), file);
     settings.voice_reference = { get: () => path, set };
+    return row;
+  }
+
+  function voiceTestRow() {
+    const row = makeEl("div", "row-item");
+    const listen = button(t("Escuchar"), async () => {
+      listen.disabled = true;
+      showToast(t("Preparando tu voz…"));
+      try {
+        const res = await fetch("/api/voice-test", { method: "POST" });
+        if (!res.ok) throw await responseError(res);
+        playAudioBlob(await res.blob());
+      } catch (err) {
+        showToast(err.message);
+      }
+      listen.disabled = false;
+    });
+    row.append(rowText(t("Probar mi voz"), t("Oye el texto de tu grabación traducido, tal como lo oirá la otra persona.")), listen);
     return row;
   }
 
@@ -2048,7 +2094,8 @@
       comboRow("voice_b", t("Voz del lado B"), t("Lee lo que oye la persona remota."), [["", t("Automática")]]),
       switchRow("voice_clone", t("Usar mi voz al traducir hacia la llamada"), t("NeuTTS Mini imita tu voz a partir de una grabación. Solo la oye la persona remota; si no es posible, se usa la voz normal.")),
       voiceRow(),
-      entryRow("voice_transcript", t("Texto exacto de la grabación"), t("Se rellena solo; corrígelo si hay errores")));
+      entryRow("voice_transcript", t("Texto exacto de la grabación"), t("Se rellena solo; corrígelo si hay errores")),
+      voiceTestRow());
 
     group(t("Puente de audio y detección de voz"), t("Los cambios de dispositivos y VAD se aplican al reiniciar el puente."),
       switchRow("streaming", t("Traducción por fragmentos"), t("Procesar mientras continúa la conversación.")),
@@ -2138,6 +2185,7 @@
     bindVoice();
     $("textOutput").classList.add("is-empty");
     $("bridgeBtn").addEventListener("click", toggleBridge);
+    $("muteBtn").addEventListener("click", toggleMute);
     $("clearTurns").addEventListener("click", async () => {
       try { await api("/api/turns/clear", { method: "POST" }); showToast(t("Historial borrado")); }
       catch (err) { showToast(t("No se pudo limpiar el historial: {0}", err.message)); }

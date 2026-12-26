@@ -111,6 +111,46 @@ def split_sentences(text: str, limit: int = 400) -> list[str]:
     return result
 
 
+def join_fragments(before: str, after: str, language: str) -> str:
+    """Une dos trozos de una frase: el reconocedor cierra cada uno como si acabara ahí."""
+    if not before or not after:
+        return before or after
+    if language in ("zh", "ja"):
+        return before.rstrip("。.") + after
+    word = after.split()[0]
+    if before.endswith((".", "…")):
+        before = before.rstrip(".…")
+        # En alemán los nombres van en mayúscula; las siglas, en todos.
+        if language != "de" and word[1:].islower():
+            after = after[0].lower() + after[1:]
+    return f"{before} {after}"
+
+
+# Conjunciones ante las que se puede partir una frase sin cambiar su sentido.
+# En alemán, chino y japonés basta la puntuación.
+JOINTS = {
+    "es": "porque|pero|aunque|mientras|así que", "en": "because|but|although|while|so that",
+    "fr": "parce que|mais|puisque|pendant que", "pt": "porque|mas|embora|enquanto",
+    "it": "perché|però|mentre|anche se",
+}
+
+
+def split_ready(text: str, waited: bool, language: str = "") -> tuple[str, str]:
+    """Separa lo que ya se puede traducir del final que aún no está completo."""
+    if text.endswith(("?", "!", "？", "！")):
+        return text, ""
+    sentences = split_sentences(text, len(text) or 1)
+    if len(sentences) > 1:
+        return " ".join(sentences[:-1]), sentences[-1]
+    joints = rf"|\s(?=(?:{JOINTS[language]})\s)" if language in JOINTS else ""
+    for match in reversed(list(re.finditer(r"[,;:]\s|[，、；]" + joints, text))):
+        clause, rest = text[:match.end()].strip(), text[match.end():].strip()
+        if rest and (len(clause.split()) >= 3 or (" " not in clause and len(clause) >= 10)):
+            return clause, rest
+    # Una frase muy larga no espera más de un fragmento.
+    return (text, "") if waited else ("", text)
+
+
 class ArgosPackage:
     """Un paquete de Argos Translate, con su mismo tokenizador."""
 
@@ -313,7 +353,7 @@ class LocalModels:
         return voice if catalog.NEUTTS_VOICES.get(voice) == language else None
 
     def _speech(self, text: str, language: str, engine: str, voice: str,
-                clone: dict[str, str] | None) -> Iterator[tuple[bytes, int]]:
+                clone: dict[str, str] | None, speed: float) -> Iterator[tuple[bytes, int]]:
         import numpy as np
 
         if engine == "neutts":
@@ -323,17 +363,21 @@ class LocalModels:
                 for samples in model.infer_stream(sentence, speaker=speaker, language=language):
                     yield (np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes(), model.sample_rate
             return
-        for chunk in self._piper(language).synthesize(text):
+        from piper_tts import SynthesisConfig
+
+        piper = self._piper(language)
+        settings = SynthesisConfig(length_scale=piper.config.length_scale / speed)
+        for chunk in piper.synthesize(text, settings):
             yield chunk.audio_int16_bytes, chunk.sample_rate
 
     def synthesize(self, text: str, language: str, engine: str, voice: str = "",
-                   clone: dict[str, str] | None = None, on_audio=None) -> bytes:
+                   clone: dict[str, str] | None = None, on_audio=None, speed: float = 1.0) -> bytes:
         if not text.strip():
             raise WorkerError("No hay texto que pronunciar.")
         chunks: list[bytes] = []
         rate = 22050
         try:
-            for pcm, rate in self._speech(text, language, engine, voice, clone):
+            for pcm, rate in self._speech(text, language, engine, voice, clone, speed):
                 if not pcm:
                     continue
                 chunks.append(pcm)
@@ -386,7 +430,14 @@ class LocalWorker:
 
         text = str(request.get("text") or "")
         if command in ("transcribe", "converse"):
-            text = self.models.transcribe(_decode(request), source, asr, str(request.get("vocabulary") or ""))
+            prefix = str(request.get("prefix") or "")
+            heard = "" if prefix and not request.get("audio_base64") else self.models.transcribe(
+                _decode(request), source, asr, str(request.get("vocabulary") or ""))
+            text = join_fragments(prefix, heard, source)
+            if request.get("partial"):
+                text, result["carry"] = split_ready(text, bool(prefix), source) if text else ("", "")
+                if not text:
+                    return result
             result["source_text"] = text
             if not text and command == "converse":
                 raise WorkerError("No se reconoció ninguna palabra.")
@@ -398,6 +449,7 @@ class LocalWorker:
             streaming = bool(request.get("stream"))
             audio = self.models.synthesize(
                 text, target, tts, str(request.get("voice") or ""), request.get("clone"),
+                speed=float(request.get("speed") or 1),
                 on_audio=(lambda chunk: _write_response(
                     {"ok": True, "event": "audio", "audio_base64": _encode(chunk)})) if streaming else None)
             result["audio_base64"] = "" if streaming else _encode(audio)
@@ -418,6 +470,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Motores locales de Seamless Driver")
     parser.add_argument("--models", help="directorio de modelos")
     args = parser.parse_args(argv)
+    if hasattr(os, "nice"):
+        os.nice(5)  # la reproducción de audio va antes que los modelos
     worker = LocalWorker(Path(args.models).expanduser() if args.models else catalog.models_dir())
     for line in sys.stdin.buffer:
         if not line.strip():
