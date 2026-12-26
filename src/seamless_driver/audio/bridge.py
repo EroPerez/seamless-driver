@@ -50,6 +50,12 @@ MAX_PENDING_AUDIO = 256
 # deje muda la traducción remota.
 MAX_HOLD_S = 20.0
 PLAY_SLICE_S = 0.1
+PLAY_LEAD_S = 0.2  # audio entregado por adelantado, para que no haya cortes
+# Al trocear una frase larga se busca una pausa; sin ella, el punto más flojo.
+CUT_PAUSE_MS = 120
+CUT_SEARCH_MS = 1500
+# Un chasquido no cuenta como hablar.
+TALK_MS = 200
 
 
 class AudioBridgeError(RuntimeError):
@@ -88,7 +94,9 @@ class VadSegmenter:
 
     Mantiene un pre-roll corto para no cortar el inicio de las palabras y
     devuelve el PCM de una intervención cuando encuentra suficiente silencio
-    posterior (o alcanza el máximo configurado).
+    posterior (o alcanza el máximo configurado). Con ``streaming``, una frase
+    larga se trocea en una pausa y ``partial`` indica que continúa; ``b""``
+    avisa de que terminó sin añadir más voz.
     """
 
     def __init__(
@@ -111,6 +119,8 @@ class VadSegmenter:
         pre_roll_frames = max(1, math.ceil(pre_roll_ms / max(1, frame_ms)))
         self._pre_roll: deque[bytes] = deque(maxlen=pre_roll_frames)
         self._frames: list[bytes] = []
+        self._levels: list[float] = []
+        self.partial = False
         self.capturing = False
         self._voiced_ms = 0
         self._silence_acc = 0
@@ -121,6 +131,7 @@ class VadSegmenter:
     def reset(self) -> None:
         self._pre_roll.clear()
         self._frames = []
+        self._levels = []
         self.capturing = False
         self._voiced_ms = 0
         self._silence_acc = 0
@@ -134,14 +145,48 @@ class VadSegmenter:
         self.reset()
         return pcm
 
+    @property
+    def talking(self) -> bool:
+        """Voz sostenida, no un ruido suelto."""
+        return self.capturing and (self._continuing or self._voiced_ms >= TALK_MS)
+
+    def flush(self) -> bytes | None:
+        """Cierra lo que hubiera a medias."""
+        continuing, voiced = self._continuing, self._voiced_ms
+        self.partial = False
+        if self.capturing and voiced and (continuing or voiced >= self.min_utterance_ms):
+            return self._finish()
+        self.reset()
+        return b"" if continuing else None
+
+    def _cut(self, index: int) -> bytes:
+        """Entrega los primeros ``index`` frames y sigue con el resto, sin perder nada."""
+        pcm = b"".join(self._frames[:index])
+        self._frames, self._levels = self._frames[index:], self._levels[index:]
+        voiced = [n for n, level in enumerate(self._levels, 1) if level >= self.threshold * 0.75]
+        self._pre_roll.clear()
+        self._total_ms = len(self._frames) * self.frame_ms
+        self._voiced_ms = len(voiced) * self.frame_ms
+        self._last_voice_index = voiced[-1] if voiced else 0
+        self._silence_acc = (len(self._frames) - self._last_voice_index) * self.frame_ms
+        self._continuing = self.partial = True
+        return pcm
+
+    def _quietest(self) -> int:
+        """Punto más flojo del final: ahí es menos probable partir una palabra."""
+        first = max(3, len(self._levels) - CUT_SEARCH_MS // self.frame_ms)
+        return min(range(len(self._levels), first - 1, -1), key=lambda n: sum(self._levels[n - 3:n]))
+
     def feed(self, pcm_frame: bytes, rms: float) -> bytes | None:
         """Consume un frame; devuelve PCM si se cierra una intervención."""
         frame = bytes(pcm_frame)
+        self.partial = False
         if not self.capturing:
             self._pre_roll.append(frame)
             if rms >= self.threshold:
                 self.capturing = True
                 self._frames = list(self._pre_roll)
+                self._levels = [0.0] * (len(self._frames) - 1) + [rms]
                 self._voiced_ms = self.frame_ms
                 self._silence_acc = 0
                 self._total_ms = len(self._frames) * self.frame_ms
@@ -149,6 +194,7 @@ class VadSegmenter:
             return None
 
         self._frames.append(frame)
+        self._levels.append(rms)
         self._total_ms += self.frame_ms
         if rms >= self.threshold * 0.75:
             self._voiced_ms += self.frame_ms
@@ -158,24 +204,16 @@ class VadSegmenter:
             self._silence_acc += self.frame_ms
 
         if self._silence_acc >= self.silence_ms:
-            # El final de una frase ya troceada se conserva aunque sea corto.
-            if self._voiced_ms >= self.min_utterance_ms or (self._continuing and self._voiced_ms):
-                return self._finish()
-            self.reset()
-            return None
+            return self.flush()
         if self._total_ms >= self.max_utterance_ms:
-            if self._voiced_ms >= self.min_utterance_ms:
-                if self.streaming:
-                    # Frontera contigua: no repetir pre-roll ni perder el final.
-                    pcm = b"".join(self._frames)
-                    self._frames = []
-                    self._pre_roll.clear()
-                    self._total_ms = self._voiced_ms = self._silence_acc = 0
-                    self._last_voice_index = 0
-                    self._continuing = True
-                    return pcm
+            if self._voiced_ms < self.min_utterance_ms:
+                return self.flush()
+            if not self.streaming:
                 return self._finish()
-            self.reset()
+            if self._silence_acc >= CUT_PAUSE_MS:
+                return self._cut(len(self._frames))
+            if self._total_ms >= self.max_utterance_ms * 1.5:
+                return self._cut(self._quietest())
         return None
 
 
@@ -340,7 +378,14 @@ class StreamingPlaybackWorker(PlaybackWorker):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._format = None
+        self._end = 0.0  # cuándo se acaba el audio ya entregado
         self._queue = queue.Queue(maxsize=MAX_PENDING_AUDIO)
+
+    def backlog(self) -> float:
+        """Segundos de audio que faltan por sonar."""
+        waiting = sum((len(item[0]) - 44) / (2 * int.from_bytes(item[0][24:28], "little"))
+                      for item in list(self._queue.queue) if item)
+        return waiting + max(0.0, self._end - time.monotonic())
 
     def enqueue(self, wav_bytes: bytes) -> None:
         if self._stop_event.is_set() or not wav_bytes:
@@ -380,28 +425,28 @@ class StreamingPlaybackWorker(PlaybackWorker):
                     )
                     self._proc, self._format = proc, fmt
             step = max(1, int(rate * PLAY_SLICE_S)) * channels * width
-            end = 0.0
             for offset in range(0, len(pcm), step):
                 if not self._wait_turn(generation):
                     return
                 piece = pcm[offset:offset + step]
                 self._set_playing(True)
-                end = max(end, time.monotonic()) + len(piece) / (rate * channels * width)
+                self._end = max(self._end, time.monotonic()) + len(piece) / (rate * channels * width)
                 proc.stdin.write(piece)
                 proc.stdin.flush()
                 # Poco audio adelantado: así la pausa es casi inmediata.
-                if not self._drain(proc, generation, end - PLAY_SLICE_S):
+                if not self._drain(proc, generation, self._end - PLAY_LEAD_S):
                     return
-            # Mantener el estado de reproducción sin cerrar la conexión entre frases.
-            self._drain(proc, generation, end + 0.04)
+            # Solo se espera al final si no hay más audio: así las piezas van seguidas.
+            self._drain(proc, generation, self._end + 0.04, until_next=True)
         except Exception as exc:
             with self._lock:
                 cancelled = generation != self._generation or self._stop_event.is_set()
             if not cancelled:
                 self.on_error(self.side, f"No se pudo reproducir el fragmento: {exc}")
 
-    def _drain(self, proc, generation: int, until: float) -> bool:
-        while time.monotonic() < until and not self._stop_event.wait(0.02):
+    def _drain(self, proc, generation: int, until: float, until_next: bool = False) -> bool:
+        while time.monotonic() < until and not (until_next and self._queue.qsize()) \
+                and not self._stop_event.wait(0.02):
             with self._lock:
                 if generation != self._generation:
                     return False
@@ -414,6 +459,7 @@ class StreamingPlaybackWorker(PlaybackWorker):
         with self._lock:
             proc, self._proc = self._proc, None
             self._format = None
+            self._end = 0.0
         if proc is not None and proc.stdin is not None:
             # El proceso ya terminó; cerrar stdin no puede bloquear al escritor.
             try:
@@ -448,6 +494,8 @@ class AudioBridge:
         self._next_event_id = 1
         self._levels = {"a": 0.0, "b": 0.0}
         self._capturing = {"a": False, "b": False}
+        self._talking = False  # hablas tú
+        self._muted = threading.Event()
         self._processing = {"a": 0, "b": 0}
         self._playing = {"a": False, "b": False}
         self._last_latency: dict[str, int | None] = {"a": None, "b": None}
@@ -504,14 +552,27 @@ class AudioBridge:
                     event.update(fields)
                     return
 
-    def _append_warning(self, event_id: int, message: str) -> None:
+    def _drop_event(self, event_id: int) -> None:
         with self._lock:
             for event in self._events:
                 if event["id"] == event_id:
-                    warnings = list(event.get("warnings") or [])
-                    warnings.append(message)
-                    event["warnings"] = warnings
+                    self._events.remove(event)
                     return
+
+    def set_muted(self, muted: bool) -> None:
+        """Apaga o enciende tu micrófono. Apagado, el sistema deja de capturarlo."""
+        if not muted:
+            self._muted.clear()
+            return
+        self._muted.set()
+        with self._lock:
+            proc = self._capture_procs.get("a")
+            self._levels["a"] = 0.0
+        if proc is not None and proc.poll() is None:
+            try:
+                proc.terminate()
+            except OSError:
+                pass
 
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
@@ -543,6 +604,7 @@ class AudioBridge:
             return {
                 "running": running,
                 "status": "running" if running else "stopped",
+                "muted": self._muted.is_set(),
                 "error": self._last_error,
                 "levels": {side: round(float(self._levels[side]), 3) for side in ("a", "b")},
                 "sides": sides,
@@ -640,7 +702,7 @@ class AudioBridge:
 
     def _hold_remote(self) -> bool:
         """En modo «wait» la traducción remota calla mientras hablas."""
-        return self._capturing["a"] and self.store.get().get("overlap", "wait") == "wait"
+        return self._talking and self.store.get().get("overlap", "wait") == "wait"
 
     def _warmup(self, cfg: dict[str, Any]) -> None:
         try:
@@ -712,7 +774,11 @@ class AudioBridge:
             streaming=bool(cfg.get("streaming", True)),
         )
         cmd = audio_io.capture_command(source, side, SAMPLE_RATE, CHANNELS)
+        muted = self._muted.is_set if side == "a" else lambda: False
         while not stop_event.is_set():
+            if muted():
+                stop_event.wait(0.05)
+                continue
             proc: subprocess.Popen[bytes] | None = None
             try:
                 proc = subprocess.Popen(
@@ -724,7 +790,7 @@ class AudioBridge:
                 with self._lock:
                     self._capture_procs[side] = proc
                 assert proc.stdout is not None
-                while not stop_event.is_set():
+                while not stop_event.is_set() and not muted():
                     frame = proc.stdout.read(FRAME_BYTES)
                     if not frame:
                         break
@@ -739,37 +805,25 @@ class AudioBridge:
                             self._levels[side] = max(level, previous * 0.72)
                         else:
                             self._levels[side] = previous * 0.6
-                    was_capturing = segmenter.capturing
+                    was_talking = segmenter.talking
                     utterance = segmenter.feed(frame, rms)
-                    now_capturing = segmenter.capturing
                     with self._lock:
-                        self._capturing[side] = now_capturing
-                    if (not was_capturing and now_capturing and side == "a"
+                        self._capturing[side] = segmenter.capturing
+                        if side == "a":
+                            self._talking = segmenter.talking
+                    if (side == "a" and segmenter.talking and not was_talking
                             and self.store.get().get("overlap", "wait") == "interrupt"):
                         with self._lock:
                             self._epochs["b"] += 1
                         playback_b = self._playbacks.get("b")
                         if playback_b is not None:
                             playback_b.interrupt()
-                    if utterance:
-                        if len(utterance) < 2:
-                            continue
-                        wav = pcm16_to_wav(utterance)
-                        turn_cfg = self.store.get()
-                        turn_cfg["_captured_at"] = time.monotonic()
-                        event_id = self._create_event(side, turn_cfg)
-                        with self._lock:
-                            if stop_event.is_set():
-                                break
-                            turn_cfg["_epoch"] = self._epochs[side]
-                            jobs = self._job_queue if side == "a" else self._remote_queue
-                            try:
-                                jobs.put_nowait((side, wav, event_id, turn_cfg))
-                            except queue.Full:
-                                self._update_event(
-                                    event_id, status="error",
-                                    error="Traducción saturada: se omitió este fragmento.",
-                                )
+                    if utterance is not None:
+                        self._submit(side, utterance, segmenter.partial, stop_event)
+                if muted():  # lo dicho antes de silenciar se traduce
+                    utterance = segmenter.flush()
+                    if utterance is not None:
+                        self._submit(side, utterance, False, stop_event)
             except FileNotFoundError:
                 self._set_side_error(side, "no se encontró 'parec' en el sistema")
                 stop_event.wait(0.8)
@@ -793,22 +847,44 @@ class AudioBridge:
                             pass
                     with self._lock:
                         self._capturing[side] = False
+                        if side == "a":
+                            self._talking = False
                         if self._capture_procs.get(side) is proc:
                             self._capture_procs[side] = None
-                    if not stop_event.is_set() and exited not in (0, None):
+                    if not stop_event.is_set() and not muted() and exited not in (0, None):
                         self._set_side_error(
                             side,
                             f"la captura de audio terminó (código {exited}); reintentando",
                         )
-            if not stop_event.is_set():
+            if not stop_event.is_set() and not muted():
                 # El proceso de captura terminó: puede ser una fuente ausente o
                 # un reinicio de PipeWire; se reintenta con una pequeña espera.
                 stop_event.wait(0.7)
+
+    def _submit(self, side: str, utterance: bytes, partial: bool, stop_event: threading.Event) -> None:
+        """Encola un fragmento. Vacío: la frase troceada terminó sin más voz."""
+        cfg = self.store.get()
+        cfg["_captured_at"] = time.monotonic()
+        cfg["_partial"] = partial
+        event_id = self._create_event(side, cfg)
+        with self._lock:
+            if stop_event.is_set():
+                return
+            cfg["_epoch"] = self._epochs[side]
+            jobs = self._job_queue if side == "a" else self._remote_queue
+            try:
+                jobs.put_nowait((side, pcm16_to_wav(utterance) if utterance else b"", event_id, cfg))
+            except queue.Full:
+                self._update_event(
+                    event_id, status="error",
+                    error="Traducción saturada: se omitió este fragmento.",
+                )
 
     # -- trabajador de traducción --------------------------------------------
 
     def _worker_loop(self, stop_event: threading.Event, jobs: queue.Queue | None = None) -> None:
         jobs = self._job_queue if jobs is None else jobs
+        carry, carry_epoch = "", 0  # final de frase que espera al siguiente fragmento
         while not stop_event.is_set():
             try:
                 job = jobs.get(timeout=0.2)
@@ -821,6 +897,13 @@ class AudioBridge:
             epoch = cfg.get("_epoch", self._epochs[side])
             def cancelled():
                 return stop_event.is_set() or epoch != self._epochs[side]
+            partial = bool(cfg.get("_partial"))
+            if carry_epoch != epoch:
+                carry, carry_epoch = "", epoch
+            if not wav and not carry:
+                self._drop_event(event_id)
+                jobs.task_done()
+                continue
             emitted = False
             def emit(audio):
                 nonlocal emitted
@@ -847,13 +930,22 @@ class AudioBridge:
                 languages = cfg["language_a"], cfg["language_b"]
                 source_lang, target_lang = languages if side == "a" else reversed(languages)
                 started = time.monotonic()
+                playback = self._playbacks.get(side)
+                late = playback.backlog() if isinstance(playback, StreamingPlaybackWorker) else 0.0
                 result = self._pipeline().converse(
                     wav, source_lang=source_lang, target_lang=target_lang, cfg=cfg,
                     clone=side == "a",  # tu voz solo se imita hacia la llamada
                     on_audio=emit if cfg.get("streaming", True) else None,
+                    prefix=carry, partial=partial,
+                    # Con retraso acumulado se habla algo más deprisa, sin que suene raro.
+                    speed=1 + min(0.2, max(0.0, late - 2) / 20),
                 )
+                carry = result.carry
                 if cancelled():
                     self._update_event(event_id, status="cancelled")
+                    continue
+                if not (emitted or result.audio or result.translated_text):  # todo espera al siguiente fragmento
+                    self._drop_event(event_id)
                     continue
                 if not emitted and result.audio:
                     emit(result.audio)
@@ -873,6 +965,8 @@ class AudioBridge:
                     error="",
                 )
             except Exception as exc:
+                if not partial:
+                    carry = ""
                 if cancelled():
                     self._update_event(event_id, status="cancelled")
                     continue

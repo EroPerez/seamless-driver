@@ -91,7 +91,7 @@ main { flex: 1; overflow-y: auto; scrollbar-width: thin; scrollbar-gutter: stabl
 .btn.flat:hover:not(:disabled) { background: var(--button); }
 .btn.suggested, .btn.suggested:hover:not(:disabled) { background: var(--accent); color: #fff; }
 .btn.destructive, .btn.destructive:hover:not(:disabled) { background: var(--danger); color: #fff; }
-.pill-btn { width: 170px; height: 46px; border-radius: 999px; flex: none; font-size: 13.8px; }
+.pill-btn { min-width: 170px; height: 46px; border-radius: 999px; flex: none; font-size: 13.8px; }
 
 /* llamada */
 .device-row, .sides-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
@@ -282,4 +282,6 @@ audio { width: 100%; }
   .device-row, .sides-row, .deck-stage, .live-lower, .workbench, .voice-grid, .turn-texts { grid-template-columns: 1fr; }
   .hero-row { flex-wrap: wrap; }
   .hero-row .grow { flex-basis: 100%; }
+  .voice-row { flex-wrap: wrap; }
+  .voice-row .row-text { flex-basis: calc(100% - 40px); }
 }
