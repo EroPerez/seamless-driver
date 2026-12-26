@@ -30,18 +30,12 @@ from pathlib import Path
 from typing import Any
 
 from seamless_driver.engines import local as local_pipeline
-from seamless_driver.engines import xtts as xtts_pipeline
 from seamless_driver.web.server import STATIC_DIR, ApiError, SeamlessHandler
 from seamless_driver.audio.bridge import AudioBridge, AudioBridgeError
-from seamless_driver.core.client import (
-    ConfigStore,
-    SeamlessDriver,
-    SeamlessError,
-    validate_config,
-)
+from seamless_driver.core.config import ConfigStore
 from seamless_driver.audio.devices import VirtualAudioManager, create_audio_manager
 
-VERSION = "2.1.0"
+VERSION = "3.0.0"
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = int(os.environ.get("SEAMLESS_DRIVER_DAEMON_PORT", "8766"))
 MAX_JSON_BODY = 1024 * 1024
@@ -136,7 +130,7 @@ class DaemonContext:
             "bridge": self.bridge.snapshot(),
             "devices": audio_state["devices"],
             "virtual": audio_state["virtual"],
-            "local": local_pipeline.status(),
+            "local": local_pipeline.status(cfg),
         }
 
     def start_housekeeping(self) -> None:
@@ -172,7 +166,7 @@ class DaemonContext:
 
 
 class DaemonHandler(SeamlessHandler):
-    """La web de app.py (interfaz y herramientas) más el control del puente."""
+    """La interfaz y sus herramientas (web/server.py) más el control del puente."""
 
     server_version = f"SeamlessDriverDaemon/{VERSION}"
 
@@ -225,8 +219,6 @@ class DaemonHandler(SeamlessHandler):
                 self._json(self.context.snapshot())
             elif path == "/api/devices":
                 self._json(self.context.refresh_audio(force=True))
-            elif path == "/api/health":
-                self._health({})
             elif path == "/api/version":
                 self._json({"version": VERSION, "pid": os.getpid()})
             else:
@@ -249,9 +241,7 @@ class DaemonHandler(SeamlessHandler):
         path = urllib.parse.urlparse(self.path).path
         try:
             self._check_origin()
-            if path == "/api/health":
-                self._health(self._read_json(optional=True))
-            elif path == "/api/bridge/start":
+            if path == "/api/bridge/start":
                 self._bridge_action("start")
             elif path == "/api/bridge/stop":
                 self._bridge_action("stop")
@@ -280,32 +270,22 @@ class DaemonHandler(SeamlessHandler):
         draft = target.with_suffix(".tmp")
         try:
             draft.write_bytes(audio)
-            xtts_pipeline.validate_reference(str(draft))
+            local_pipeline.validate_reference(str(draft))
             os.replace(draft, target)
         except ValueError as exc:
             raise ApiError(str(exc)) from exc
         finally:
             draft.unlink(missing_ok=True)
-        self._json({"path": str(target)})
+        # La transcripción se propone con el propio reconocedor; el usuario la corrige.
+        cfg = self.context.store.get()
+        try:
+            transcript = local_pipeline.get_default_pipeline().transcribe(
+                audio, language=cfg["language_a"], cfg=cfg)
+        except local_pipeline.LocalPipelineError:
+            transcript = ""
+        self._json({"path": str(target), "transcript": transcript})
 
     # -- acciones -------------------------------------------------------------
-
-    def _health(self, overrides: dict[str, Any]) -> None:
-        cfg = self.context.store.get()
-        if overrides:
-            candidate = dict(cfg)
-            for key in ("base_url", "timeout_s", "api_key", "endpoints"):
-                if key in overrides:
-                    candidate[key] = overrides[key]
-            try:
-                cfg = validate_config(candidate)
-            except ValueError as exc:
-                raise ApiError(str(exc)) from exc
-        driver = SeamlessDriver.from_config(cfg)
-        # La comprobación de estado debe responder rápido aunque el servidor
-        # remoto esté caído o inalcanzable.
-        driver.timeout = min(driver.timeout, 8.0)
-        self._json(driver.health_report())
 
     def _bridge_action(self, action: str) -> None:
         bridge = self.context.bridge
@@ -317,7 +297,7 @@ class DaemonHandler(SeamlessHandler):
             elif action == "restart":
                 bridge.stop()
                 bridge.start()
-        except (AudioBridgeError, SeamlessError, ValueError, OSError) as exc:
+        except (AudioBridgeError, ValueError, OSError) as exc:
             self._json(
                 {"error": str(exc), "code": "bridge_error", "state": self.context.snapshot()},
                 502,
@@ -402,7 +382,6 @@ def main(argv: list[str] | None = None) -> int:
     context.start_housekeeping()
     print(f"Seamless Driver daemon en http://{args.host}:{args.port}")
     print(f"Configuración: {store.path}")
-    print(f"API SeamlessM4T: {store.get()['base_url']}")
     sys.stdout.flush()
     if args.open:
         webbrowser.open(f"http://127.0.0.1:{args.port}/")

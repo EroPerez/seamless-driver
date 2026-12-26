@@ -1,0 +1,1842 @@
+{
+ "whisper-base": {
+  "files": [
+   {
+    "path": "whisper-base/README.md",
+    "url": "https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/README.md",
+    "sha256": "b922acef3616e27b1d416260b63ba7114c732f0315012006781af2da69cd1ebf",
+    "size": 1991
+   },
+   {
+    "path": "whisper-base/config.json",
+    "url": "https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/config.json",
+    "sha256": "56a6d8110d311f19c8f0471e562832c7527f146b567275bfca59fcf7c184da9a",
+    "size": 2309
+   },
+   {
+    "path": "whisper-base/model.bin",
+    "url": "https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/model.bin",
+    "sha256": "d01c3014881c9c6f3133c182f3d2887eb6ca1c789a7538c5c007196857a0a6a9",
+    "size": 145217532
+   },
+   {
+    "path": "whisper-base/tokenizer.json",
+    "url": "https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/tokenizer.json",
+    "sha256": "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab",
+    "size": 2203239
+   },
+   {
+    "path": "whisper-base/vocabulary.txt",
+    "url": "https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/vocabulary.txt",
+    "sha256": "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913",
+    "size": 459861
+   }
+  ]
+ },
+ "whisper-turbo": {
+  "files": [
+   {
+    "path": "whisper-turbo/config.json",
+    "url": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/config.json",
+    "sha256": "b0253ea6c0d3bea6b1e19e91a02acfd3b53f4467362efcb5a3e6b16c9b3a9b7e",
+    "size": 2263
+   },
+   {
+    "path": "whisper-turbo/model.bin",
+    "url": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/model.bin",
+    "sha256": "e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da",
+    "size": 1617884929
+   },
+   {
+    "path": "whisper-turbo/preprocessor_config.json",
+    "url": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/preprocessor_config.json",
+    "sha256": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711",
+    "size": 340
+   },
+   {
+    "path": "whisper-turbo/tokenizer.json",
+    "url": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/tokenizer.json",
+    "sha256": "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd",
+    "size": 2710337
+   },
+   {
+    "path": "whisper-turbo/vocabulary.json",
+    "url": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/vocabulary.json",
+    "sha256": "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1",
+    "size": 1068114
+   }
+  ]
+ },
+ "parakeet": {
+  "files": [
+   {
+    "path": "parakeet/config.json",
+    "url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/14bad591109f9512ad41f964d38c55b3c5d4a67e/config.json",
+    "sha256": "eaab520009b972fb278a2ecdadb80661031aac7d14cda8b23b6a89eefe1ddd1c",
+    "size": 221
+   },
+   {
+    "path": "parakeet/decoder_joint-model.int8.onnx",
+    "url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/14bad591109f9512ad41f964d38c55b3c5d4a67e/decoder_joint-model.int8.onnx",
+    "sha256": "4a4a463225c6fb65618ce2d26b4a38e825a372a170b7dcbc1cd23a3e6d6dc5b0",
+    "size": 23543873
+   },
+   {
+    "path": "parakeet/encoder-model.int8.onnx",
+    "url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/14bad591109f9512ad41f964d38c55b3c5d4a67e/encoder-model.int8.onnx",
+    "sha256": "9aae7296cc0207f48dab8f983a8a359ec21cf7bdc224d0e70af1a817681cc441",
+    "size": 636386400
+   },
+   {
+    "path": "parakeet/nemo128.onnx",
+    "url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/14bad591109f9512ad41f964d38c55b3c5d4a67e/nemo128.onnx",
+    "sha256": "52a876971ab68a567d3654ae5790234601146ca2808381204e00fdc5b99a3c07",
+    "size": 138778
+   },
+   {
+    "path": "parakeet/vocab.txt",
+    "url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/14bad591109f9512ad41f964d38c55b3c5d4a67e/vocab.txt",
+    "sha256": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
+    "size": 93939
+   }
+  ]
+ },
+ "neutts": {
+  "gated": true,
+  "files": [
+   {
+    "path": "neutts/config.json",
+    "url": "https://huggingface.co/neuphonic/neutts-mini-1/resolve/0d00c58515ae2063ef41a9781a64005a0bab6ed0/config.json",
+    "sha256": "ec547e9ac8d964987062919bbc89c9d5145ca7190f8dd7f517041ec6805ee574",
+    "size": 209
+   },
+   {
+    "path": "neutts/neutts-backbone-q8_0.gguf",
+    "url": "https://huggingface.co/neuphonic/neutts-mini-1/resolve/0d00c58515ae2063ef41a9781a64005a0bab6ed0/neutts-backbone-q8_0.gguf",
+    "sha256": "03385d49ed39ff33cb560cb996b4d687c2bd504d9f9cc4bc1e829ee6deb7c119",
+    "size": 54083840
+   },
+   {
+    "path": "neutts/neutts-decoder-q8_0.gguf",
+    "url": "https://huggingface.co/neuphonic/neutts-mini-1/resolve/0d00c58515ae2063ef41a9781a64005a0bab6ed0/neutts-decoder-q8_0.gguf",
+    "sha256": "3d08dd4dc9ba827b15aa14dc6e3f84bf5fee78d72f4e70ceb204090025bdc72d",
+    "size": 24452704
+   },
+   {
+    "path": "neutts/neutts-voice-encoder-q8_0.gguf",
+    "url": "https://huggingface.co/neuphonic/neutts-mini-1/resolve/0d00c58515ae2063ef41a9781a64005a0bab6ed0/neutts-voice-encoder-q8_0.gguf",
+    "sha256": "716fae94ff76eabd4dca162e6b07f37f4c8b020478bf67ee84dc0b7f9a7a4f08",
+    "size": 49207712
+   }
+  ]
+ },
+ "neutts-ja": {
+  "gated": true,
+  "files": [
+   {
+    "path": "neutts/japanese/COPYING",
+    "url": "https://huggingface.co/neuphonic/neutts-mini-1/resolve/0d00c58515ae2063ef41a9781a64005a0bab6ed0/japanese/COPYING",
+    "sha256": "f4eca42ebd930e2c6e57fca58319d989bebcd1510cb7714b149c50f5425135ea",
+    "size": 5865
+   },
+   {
+    "path": "neutts/japanese/char.bin",
+    "url": "https://huggingface.co/neuphonic/neutts-mini-1/resolve/0d00c58515ae2063ef41a9781a64005a0bab6ed0/japanese/char.bin",
+    "sha256": "888ee94c5a8a7a26d24ab3f1b7155441351954fd51ea06b4a2f78bd742492b2f",
+    "size": 262496
+   },
+   {
+    "path": "neutts/japanese/left-id.def",
+    "url": "https://huggingface.co/neuphonic/neutts-mini-1/resolve/0d00c58515ae2063ef41a9781a64005a0bab6ed0/japanese/left-id.def",
+    "sha256": "db1adac8a7f9e5854cd82ea044c85115249206c8181b9d88cf92ae2ee5e87b84",
+    "size": 77672
+   },
+   {
+    "path": "neutts/japanese/matrix.bin",
+    "url": "https://huggingface.co/neuphonic/neutts-mini-1/resolve/0d00c58515ae2063ef41a9781a64005a0bab6ed0/japanese/matrix.bin",
+    "sha256": "62fd16b4f64c851d5dc352ef0d5740c5fc83ddc7c203b2b0b1fc5271969a14ce",
+    "size": 3792262
+   },
+   {
+    "path": "neutts/japanese/pos-id.def",
+    "url": "https://huggingface.co/neuphonic/neutts-mini-1/resolve/0d00c58515ae2063ef41a9781a64005a0bab6ed0/japanese/pos-id.def",
+    "sha256": "3460aa742053085af47cdfc889a1e0e6f557e89b406e501ba81c9ccc286de0c7",
+    "size": 1923
+   },
+   {
+    "path": "neutts/japanese/rewrite.def",
+    "url": "https://huggingface.co/neuphonic/neutts-mini-1/resolve/0d00c58515ae2063ef41a9781a64005a0bab6ed0/japanese/rewrite.def",
+    "sha256": "7f7c8dfbfe24092e8a149a9b6e0a3a7f1c2cf37d6c3dc29d1cccc6c004da9c1c",
+    "size": 7457
+   },
+   {
+    "path": "neutts/japanese/right-id.def",
+    "url": "https://huggingface.co/neuphonic/neutts-mini-1/resolve/0d00c58515ae2063ef41a9781a64005a0bab6ed0/japanese/right-id.def",
+    "sha256": "db1adac8a7f9e5854cd82ea044c85115249206c8181b9d88cf92ae2ee5e87b84",
+    "size": 77672
+   },
+   {
+    "path": "neutts/japanese/sys.dic",
+    "url": "https://huggingface.co/neuphonic/neutts-mini-1/resolve/0d00c58515ae2063ef41a9781a64005a0bab6ed0/japanese/sys.dic",
+    "sha256": "ca57d9029691a70a5dfb99afc2844180256161d7130da65b1a867510e129b9a6",
+    "size": 103073776
+   },
+   {
+    "path": "neutts/japanese/unk.dic",
+    "url": "https://huggingface.co/neuphonic/neutts-mini-1/resolve/0d00c58515ae2063ef41a9781a64005a0bab6ed0/japanese/unk.dic",
+    "sha256": "ce97851ecda075914fa3ffe7294a1ab34ee4f6d56ba6bf9197d74143b5dffbfe",
+    "size": 5690
+   }
+  ]
+ },
+ "piper/ar_JO-kareem-medium": {
+  "files": [
+   {
+    "path": "ar_JO-kareem-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/ar/ar_JO/kareem/medium/ar_JO-kareem-medium.onnx",
+    "sha256": "4b8adef5312e5fce20abb2b10a2426f423b83a662e1dbb32aa12127a4af38bca",
+    "size": 63221984
+   },
+   {
+    "path": "ar_JO-kareem-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/ar/ar_JO/kareem/medium/ar_JO-kareem-medium.onnx.json",
+    "sha256": "09f4f2134f392f7bd006708252bead7e0b836c51d368df0133dbd0f8efce3f22",
+    "size": 6084
+   },
+   {
+    "path": "ar_JO-kareem-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/ar/ar_JO/kareem/medium/MODEL_CARD",
+    "sha256": "9ef9bf6aca81bacea5ccb8393f28c4a3edd64dd867892d5bd452f7a1cab0b6cf",
+    "size": 426
+   }
+  ]
+ },
+ "piper/bn_BD-google-medium": {
+  "files": [
+   {
+    "path": "bn_BD-google-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/bn/bn_BD/google/medium/bn_BD-google-medium.onnx",
+    "sha256": "825dd8c2315957e0287a14b9744eca1852a688bc369ae33cf8d005b28d9e4ab1",
+    "size": 76782515
+   },
+   {
+    "path": "bn_BD-google-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/bn/bn_BD/google/medium/bn_BD-google-medium.onnx.json",
+    "sha256": "d33f871f293f8351498884ee61b23eba39daf92e760e997d7532d819258788fb",
+    "size": 6556
+   },
+   {
+    "path": "bn_BD-google-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/bn/bn_BD/google/medium/MODEL_CARD",
+    "sha256": "9f50140a18a684ea06ffe273388b211736d0aa7569d341bf8245acb8b5846ec4",
+    "size": 2551
+   }
+  ]
+ },
+ "piper/bg_BG-dimitar-medium": {
+  "files": [
+   {
+    "path": "bg_BG-dimitar-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/bg/bg_BG/dimitar/medium/bg_BG-dimitar-medium.onnx",
+    "sha256": "2305bc55def71c799fbfc866d15415f57a3465097b7bf9be41a14a26574ad6f3",
+    "size": 63221984
+   },
+   {
+    "path": "bg_BG-dimitar-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/bg/bg_BG/dimitar/medium/bg_BG-dimitar-medium.onnx.json",
+    "sha256": "5e604812cfc68864643ae2b76bdfaea24142afb21f1830f099f2362a3280d514",
+    "size": 6107
+   },
+   {
+    "path": "bg_BG-dimitar-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/bg/bg_BG/dimitar/medium/MODEL_CARD",
+    "sha256": "88fd2a9181a24bb4dbd21b76e2f8aad9eafb43fd1d78cd1ef4a5bbd0ac2eb6f8",
+    "size": 425
+   }
+  ]
+ },
+ "piper/ca_ES-upc_ona-medium": {
+  "files": [
+   {
+    "path": "ca_ES-upc_ona-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/ca/ca_ES/upc_ona/medium/ca_ES-upc_ona-medium.onnx",
+    "sha256": "d210b23fe4752d116136c34c47fe4777ddb78d79dd5076a50a483034d5df0e1d",
+    "size": 63221984
+   },
+   {
+    "path": "ca_ES-upc_ona-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/ca/ca_ES/upc_ona/medium/ca_ES-upc_ona-medium.onnx.json",
+    "sha256": "b3c310d1a0dacf092ffdf3f2fd7b797ce18d33ebe70e34cf9033a91c9053741d",
+    "size": 6173
+   },
+   {
+    "path": "ca_ES-upc_ona-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/ca/ca_ES/upc_ona/medium/MODEL_CARD",
+    "sha256": "4f22999ff8f5763e3a3af0be0bc4b0c08556915138d41a1052c2603da90493de",
+    "size": 474
+   }
+  ]
+ },
+ "piper/cs_CZ-jirka-medium": {
+  "files": [
+   {
+    "path": "cs_CZ-jirka-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/cs/cs_CZ/jirka/medium/cs_CZ-jirka-medium.onnx",
+    "sha256": "9bc0b76bb8f26e1d542bf7ed2ce8a6c764605a5f6edcc7663bd637d0b684c5d9",
+    "size": 63221984
+   },
+   {
+    "path": "cs_CZ-jirka-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/cs/cs_CZ/jirka/medium/cs_CZ-jirka-medium.onnx.json",
+    "sha256": "0f3e02a631b1c17b4d6bb2fda7f113d5d52788c6494884f4e376b4b6f50cea1e",
+    "size": 6154
+   },
+   {
+    "path": "cs_CZ-jirka-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/cs/cs_CZ/jirka/medium/MODEL_CARD",
+    "sha256": "c78a2da422eef121685d066d7c3b0ad1ce28394ba279dbd7b8c2e02b6e6ac74d",
+    "size": 459
+   }
+  ]
+ },
+ "piper/zh_CN-huayan-medium": {
+  "files": [
+   {
+    "path": "zh_CN-huayan-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/zh/zh_CN/huayan/medium/zh_CN-huayan-medium.onnx",
+    "sha256": "9929917bf8cabb26fd528ea44d3a6699c11e87317a14765312420be230be0f3d",
+    "size": 63201294
+   },
+   {
+    "path": "zh_CN-huayan-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/zh/zh_CN/huayan/medium/zh_CN-huayan-medium.onnx.json",
+    "sha256": "d521dc45504a8ccc99e325822b35946dd701840bfb07e3dbb31a40929ed6a82b",
+    "size": 4822
+   },
+   {
+    "path": "zh_CN-huayan-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/zh/zh_CN/huayan/medium/MODEL_CARD",
+    "sha256": "25d7d8f7a03e9382e629c5c4f074176e7ca84e08be12a873022e91fcac98c2c7",
+    "size": 276
+   }
+  ]
+ },
+ "piper/da_DK-talesyntese-medium": {
+  "files": [
+   {
+    "path": "da_DK-talesyntese-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/da/da_DK/talesyntese/medium/da_DK-talesyntese-medium.onnx",
+    "sha256": "b9271efd25f7b8494bbd28d48dd675c8c119daa284f3ee488008935f515f1241",
+    "size": 63201294
+   },
+   {
+    "path": "da_DK-talesyntese-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/da/da_DK/talesyntese/medium/da_DK-talesyntese-medium.onnx.json",
+    "sha256": "89fe13bd251406cc0088570d103ea7ac35823211d8466faf913268ab8506f41b",
+    "size": 4878
+   },
+   {
+    "path": "da_DK-talesyntese-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/da/da_DK/talesyntese/medium/MODEL_CARD",
+    "sha256": "b5b7a51d4d815a307594619a519eb389b2e17839b30c0eb69a39d3ade5b1ed65",
+    "size": 308
+   }
+  ]
+ },
+ "piper/de_DE-thorsten-medium": {
+  "files": [
+   {
+    "path": "de_DE-thorsten-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/de/de_DE/thorsten/medium/de_DE-thorsten-medium.onnx",
+    "sha256": "fd270eb3d1ebf91d763f8a0f949b1b1bebdfefaea18c3aaf8577dd34536e064f",
+    "size": 63221984
+   },
+   {
+    "path": "de_DE-thorsten-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/de/de_DE/thorsten/medium/de_DE-thorsten-medium.onnx.json",
+    "sha256": "e5bb7410dcbbcc0be6f4544f6bc66612b315ab5cb3099ec44bb46d860bc7cca9",
+    "size": 6455
+   },
+   {
+    "path": "de_DE-thorsten-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/de/de_DE/thorsten/medium/MODEL_CARD",
+    "sha256": "c638118fb06eb07d59e60270097c250cf2de81a037320a8a6306fec652ad13b0",
+    "size": 427
+   }
+  ]
+ },
+ "piper/el_GR-rapunzelina-medium": {
+  "files": [
+   {
+    "path": "el_GR-rapunzelina-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/el/el_GR/rapunzelina/medium/el_GR-rapunzelina-medium.onnx",
+    "sha256": "02d4d1ad78f26f6931672536b77034efdc55dbc827ce3cdbedec14fbf8d0288d",
+    "size": 63221984
+   },
+   {
+    "path": "el_GR-rapunzelina-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/el/el_GR/rapunzelina/medium/el_GR-rapunzelina-medium.onnx.json",
+    "sha256": "b612d17c62dd01b48ccfa9b0b11ab147ec50eb3802dd4f76e6a6838900b018c1",
+    "size": 6119
+   },
+   {
+    "path": "el_GR-rapunzelina-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/el/el_GR/rapunzelina/medium/MODEL_CARD",
+    "sha256": "bcb6d4bec566a5108a02dcdca292f4ab9a0e856ecc25ed6f8bbccdacb5ab96ef",
+    "size": 490
+   }
+  ]
+ },
+ "piper/en_US-lessac-medium": {
+  "files": [
+   {
+    "path": "en_US-lessac-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/en/en_US/lessac/medium/en_US-lessac-medium.onnx",
+    "sha256": "5efe09e69902187827af646e1a6e9d269dee769f9877d17b16b1b46eeaaf019f",
+    "size": 63201294
+   },
+   {
+    "path": "en_US-lessac-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/en/en_US/lessac/medium/en_US-lessac-medium.onnx.json",
+    "sha256": "efe19c417bed055f2d69908248c6ba650fa135bc868b0e6abb3da181dab690a0",
+    "size": 4885
+   },
+   {
+    "path": "en_US-lessac-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/en/en_US/lessac/medium/MODEL_CARD",
+    "sha256": "ce49eb457742208166d399a40cdec2c7fa9db77960930031564ab56f12882645",
+    "size": 351
+   }
+  ]
+ },
+ "piper/et_EE-news-medium": {
+  "files": [
+   {
+    "path": "et_EE-news-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/et/et_EE/news/medium/et_EE-news-medium.onnx",
+    "sha256": "e4a55ec42364c5a2d060bf51ef7525b141b24cd56426f61a3702b44f68f5f21f",
+    "size": 76757937
+   },
+   {
+    "path": "et_EE-news-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/et/et_EE/news/medium/et_EE-news-medium.onnx.json",
+    "sha256": "281235a43df750a5ca3edc0c752a74c3487e63609c53468a7fce1d4b93d161af",
+    "size": 6353
+   },
+   {
+    "path": "et_EE-news-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/et/et_EE/news/medium/MODEL_CARD",
+    "sha256": "e6e44df0a5e0abc1597690f1ba4eab4507c65e853514a33add760782f8be43ab",
+    "size": 647
+   }
+  ]
+ },
+ "piper/eu_ES-maider-medium": {
+  "files": [
+   {
+    "path": "eu_ES-maider-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/eu/eu_ES/maider/medium/eu_ES-maider-medium.onnx",
+    "sha256": "29afdb42cad95c8785384fb5bdc666f5c5915da9a7a80ec5a314835893745dec",
+    "size": 63221984
+   },
+   {
+    "path": "eu_ES-maider-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/eu/eu_ES/maider/medium/eu_ES-maider-medium.onnx.json",
+    "sha256": "4bb997fc02562fad9e7c573d54d0616c180ae8e6f69ce13795bc9c2e932f2d24",
+    "size": 6227
+   },
+   {
+    "path": "eu_ES-maider-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/eu/eu_ES/maider/medium/MODEL_CARD",
+    "sha256": "cff7ca7558392f4c1ca0c25c690ebc7a2e50f8cce8c6a477a53627feabfd1177",
+    "size": 491
+   }
+  ]
+ },
+ "piper/fi_FI-harri-medium": {
+  "files": [
+   {
+    "path": "fi_FI-harri-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/fi/fi_FI/harri/medium/fi_FI-harri-medium.onnx",
+    "sha256": "315cd970fc5e3dbae98998cbe9926527196c0a3ebdc7e02e21bd9e7325fd085b",
+    "size": 63221984
+   },
+   {
+    "path": "fi_FI-harri-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/fi/fi_FI/harri/medium/fi_FI-harri-medium.onnx.json",
+    "sha256": "716ad6fd8cadcdf2f926e76d6f5ce757a93a3fe55e78077319006ea27e60777f",
+    "size": 6079
+   },
+   {
+    "path": "fi_FI-harri-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/fi/fi_FI/harri/medium/MODEL_CARD",
+    "sha256": "49561a63fbbe0bf678a84102617615e2aa7b0b2396417e21773ba795dedd74f5",
+    "size": 446
+   }
+  ]
+ },
+ "piper/fr_FR-siwis-medium": {
+  "files": [
+   {
+    "path": "fr_FR-siwis-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx",
+    "sha256": "b1d946fd68d0347155fa59bce0a018924abbef3c1561181db45ca463d83963ef",
+    "size": 63221984
+   },
+   {
+    "path": "fr_FR-siwis-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx.json",
+    "sha256": "3b3efdbcdcae930c40d8255527170ec5c87bf05e510b67f53d75fd028df40f43",
+    "size": 6369
+   },
+   {
+    "path": "fr_FR-siwis-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/fr/fr_FR/siwis/medium/MODEL_CARD",
+    "sha256": "f75d76ec577b5e7a49a7462883d31ef65383022387818a9a0b75bdaf90b9010c",
+    "size": 502
+   }
+  ]
+ },
+ "piper/he_IL-saspeech-medium": {
+  "files": [
+   {
+    "path": "he_IL-saspeech-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/he/he_IL/saspeech/medium/he_IL-saspeech-medium.onnx",
+    "sha256": "45a5fe1f4dc027fdd39d3a2ce80242580f234ae6319b6e8c67f6966e4cc4fe23",
+    "size": 63221984
+   },
+   {
+    "path": "he_IL-saspeech-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/he/he_IL/saspeech/medium/he_IL-saspeech-medium.onnx.json",
+    "sha256": "8890c2f49f9deb82ec8bc8f4a4df36abeb0fc31383be638bbb0977ed96457cbe",
+    "size": 5901
+   },
+   {
+    "path": "he_IL-saspeech-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/he/he_IL/saspeech/medium/MODEL_CARD",
+    "sha256": "d3db381a1e40422f08fb24834830cb9b95b02d6273c4e88e4ffbcb8898ca9230",
+    "size": 454
+   }
+  ]
+ },
+ "piper/hi_IN-pratham-medium": {
+  "files": [
+   {
+    "path": "hi_IN-pratham-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/hi/hi_IN/pratham/medium/hi_IN-pratham-medium.onnx",
+    "sha256": "169964b0871667f6793416d4b35e97357a68ba1ad01df8580c28048989ee7693",
+    "size": 63516050
+   },
+   {
+    "path": "hi_IN-pratham-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/hi/hi_IN/pratham/medium/hi_IN-pratham-medium.onnx.json",
+    "sha256": "b68edd2cd7950dd436314013b7cd12e9699e5a3f6fe5af5af94294cf6aa7b9fd",
+    "size": 4970
+   },
+   {
+    "path": "hi_IN-pratham-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/hi/hi_IN/pratham/medium/MODEL_CARD",
+    "sha256": "89cf491ea99e69b27c94599cecea3f0fc6aeacb30f4ccdb12897f659868df29e",
+    "size": 304
+   }
+  ]
+ },
+ "piper/hu_HU-anna-medium": {
+  "files": [
+   {
+    "path": "hu_HU-anna-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/hu/hu_HU/anna/medium/hu_HU-anna-medium.onnx",
+    "sha256": "134086669d0c0565672a4d9db812d8a8578d8dfc8f675a3f730456cf535bd1f2",
+    "size": 63221984
+   },
+   {
+    "path": "hu_HU-anna-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/hu/hu_HU/anna/medium/hu_HU-anna-medium.onnx.json",
+    "sha256": "29471452aad97f5d6143c2fe346bf205cb0e42acdb7b6595413695d792efe5e5",
+    "size": 6106
+   },
+   {
+    "path": "hu_HU-anna-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/hu/hu_HU/anna/medium/MODEL_CARD",
+    "sha256": "c72c488c237fbcf0c931cd6011da3ea55f3ced967811ba4d9e905a9b91a428af",
+    "size": 455
+   }
+  ]
+ },
+ "piper/id_ID-news_tts-medium": {
+  "files": [
+   {
+    "path": "id_ID-news_tts-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/id/id_ID/news_tts/medium/id_ID-news_tts-medium.onnx",
+    "sha256": "8c57c071ceef15308b56d7a6860b096d4c85d18195ad62fb118bfa7e7e48163f",
+    "size": 63221984
+   },
+   {
+    "path": "id_ID-news_tts-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/id/id_ID/news_tts/medium/id_ID-news_tts-medium.onnx.json",
+    "sha256": "aaf5db003f2cfcd478340b52abe7cdea2f68dbdfe503c677f03470fa4f90b8fd",
+    "size": 6141
+   },
+   {
+    "path": "id_ID-news_tts-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/id/id_ID/news_tts/medium/MODEL_CARD",
+    "sha256": "3080c84f63ad287a796688c6e878e42868ae3eacb7731200be5b5a7bc9698fda",
+    "size": 513
+   }
+  ]
+ },
+ "piper/it_IT-paola-medium": {
+  "files": [
+   {
+    "path": "it_IT-paola-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/it/it_IT/paola/medium/it_IT-paola-medium.onnx",
+    "sha256": "f9b8658aa8c01f8280aa88488f6e7643a639b6225a81514c40440a01f6364a20",
+    "size": 63221984
+   },
+   {
+    "path": "it_IT-paola-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/it/it_IT/paola/medium/it_IT-paola-medium.onnx.json",
+    "sha256": "10e46e8534dd2d4051f1534ba6542f189f854454acea44a6d45ff464a83260fa",
+    "size": 6114
+   },
+   {
+    "path": "it_IT-paola-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/it/it_IT/paola/medium/MODEL_CARD",
+    "sha256": "5213acedfdf04bacd511b8635697741a753aac40b769e64d9c52a58b56f78950",
+    "size": 452
+   }
+  ]
+ },
+ "piper/ko_KR-kss-medium": {
+  "files": [
+   {
+    "path": "ko_KR-kss-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/ko/ko_KR/kss/medium/ko_KR-kss-medium.onnx",
+    "sha256": "4c734a734ae97d708ef94f147ad920d92b625a8a195b2c045ab3064c29ee0281",
+    "size": 63221984
+   },
+   {
+    "path": "ko_KR-kss-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/ko/ko_KR/kss/medium/ko_KR-kss-medium.onnx.json",
+    "sha256": "e48e17b31111ab49e1f2f22cd93954fb0cfdd22a5df338673ef776fd4d4d6508",
+    "size": 6222
+   },
+   {
+    "path": "ko_KR-kss-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/ko/ko_KR/kss/medium/MODEL_CARD",
+    "sha256": "3dc458df11bb5c7247d29e1896deff1b37c9d6bbf12c579162e0690c73435e57",
+    "size": 531
+   }
+  ]
+ },
+ "piper/lt_LT-reginute1-medium": {
+  "files": [
+   {
+    "path": "lt_LT-reginute1-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/lt/lt_LT/reginute1/medium/lt_LT-reginute1-medium.onnx",
+    "sha256": "0417c4ef351686ec0b0e7bf63426aefc72faea4a7693cfcb2f01ea8f6ee986ee",
+    "size": 63516051
+   },
+   {
+    "path": "lt_LT-reginute1-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/lt/lt_LT/reginute1/medium/lt_LT-reginute1-medium.onnx.json",
+    "sha256": "a0b3634fd41c4d2805a65605980471785b0894e7a8f8ee7597a90ce9dbc7a5a8",
+    "size": 5274
+   },
+   {
+    "path": "lt_LT-reginute1-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/lt/lt_LT/reginute1/medium/MODEL_CARD",
+    "sha256": "e2b99fd22e7bb3d3cc9e72d0fe577f795bd91402de141ebd2f6472af8fb872b1",
+    "size": 6136
+   }
+  ]
+ },
+ "piper/lv_LV-aivars-medium": {
+  "files": [
+   {
+    "path": "lv_LV-aivars-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/lv/lv_LV/aivars/medium/lv_LV-aivars-medium.onnx",
+    "sha256": "9d855a47c22e2b94795be9e0eb9e8c4c02ce251dc89461dede94de20ff08bd8e",
+    "size": 63511038
+   },
+   {
+    "path": "lv_LV-aivars-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/lv/lv_LV/aivars/medium/lv_LV-aivars-medium.onnx.json",
+    "sha256": "08ae2c297be8aa04f15f3f97b7ffeae0146b30b0bd8f7baebcdc46bc2c2f33dc",
+    "size": 7242
+   },
+   {
+    "path": "lv_LV-aivars-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/lv/lv_LV/aivars/medium/MODEL_CARD",
+    "sha256": "6a950a9f9c95b893b7fd3553f5b42f5b1025fb5fbc004d3924d99e92250b69cf",
+    "size": 257
+   }
+  ]
+ },
+ "piper/nl_NL-pim-medium": {
+  "files": [
+   {
+    "path": "nl_NL-pim-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/nl/nl_NL/pim/medium/nl_NL-pim-medium.onnx",
+    "sha256": "1e1ed370c3b60ca734e525bdcd1f05f71b42bfb0a15693f1e89c012d72052d2a",
+    "size": 63221984
+   },
+   {
+    "path": "nl_NL-pim-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/nl/nl_NL/pim/medium/nl_NL-pim-medium.onnx.json",
+    "sha256": "eaf09475a6b62191e2f3045202d63b9eb77d5f9769cf2de2f12d4d3c046bf3ac",
+    "size": 6288
+   },
+   {
+    "path": "nl_NL-pim-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/nl/nl_NL/pim/medium/MODEL_CARD",
+    "sha256": "3f7439321a995ecd70fdf480d4702147abb06fc9deca6d195fe5b339fb2b6d15",
+    "size": 420
+   }
+  ]
+ },
+ "piper/no_NO-talesyntese-medium": {
+  "files": [
+   {
+    "path": "no_NO-talesyntese-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/no/no_NO/talesyntese/medium/no_NO-talesyntese-medium.onnx",
+    "sha256": "f5f33d4e2a67cbef7cc5bab6d4b773a815e6a5cb02438509ea9b7493696f539f",
+    "size": 63221984
+   },
+   {
+    "path": "no_NO-talesyntese-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/no/no_NO/talesyntese/medium/no_NO-talesyntese-medium.onnx.json",
+    "sha256": "373bcab7364e99f8ab9d4ffc79dfb7599171000e62c010d4354a3268bd2d404c",
+    "size": 6256
+   },
+   {
+    "path": "no_NO-talesyntese-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/no/no_NO/talesyntese/medium/MODEL_CARD",
+    "sha256": "d728ecea4943d315ee7e4cd5de00f425a40b79c691e01f72062f4c9ebaaa8bb6",
+    "size": 453
+   }
+  ]
+ },
+ "piper/fa_IR-amir-medium": {
+  "files": [
+   {
+    "path": "fa_IR-amir-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/fa/fa_IR/amir/medium/fa_IR-amir-medium.onnx",
+    "sha256": "e8c2f4c8381bec787bec81cedf6d0b32ddeb5eaeb136cc1c554014614eefe443",
+    "size": 63221984
+   },
+   {
+    "path": "fa_IR-amir-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/fa/fa_IR/amir/medium/fa_IR-amir-medium.onnx.json",
+    "sha256": "fd8f253ea8b1233416d13fecc224ac72aede19e6eaf10a8ec9002dae46969130",
+    "size": 6067
+   },
+   {
+    "path": "fa_IR-amir-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/fa/fa_IR/amir/medium/MODEL_CARD",
+    "sha256": "6f7686ec67dfe4329bc4f5ad50f5837e46c53d63ccb5e0b4997de0e2bbd900ad",
+    "size": 406
+   }
+  ]
+ },
+ "piper/pl_PL-gosia-medium": {
+  "files": [
+   {
+    "path": "pl_PL-gosia-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/pl/pl_PL/gosia/medium/pl_PL-gosia-medium.onnx",
+    "sha256": "d322ded1f1daffeab41bbacd43d6f62ac83a4a5d4d63a297aa39f345f506b358",
+    "size": 63221984
+   },
+   {
+    "path": "pl_PL-gosia-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/pl/pl_PL/gosia/medium/pl_PL-gosia-medium.onnx.json",
+    "sha256": "f0cc2f4f53d60274a79bf6ec9d8d17c02e188ae3c7cc170f6d308a97526c351b",
+    "size": 6131
+   },
+   {
+    "path": "pl_PL-gosia-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/pl/pl_PL/gosia/medium/MODEL_CARD",
+    "sha256": "238bae411adb04592aedec7f297270323b6f6f4a41542232cfc1c25fb61f75a9",
+    "size": 452
+   }
+  ]
+ },
+ "piper/pt_BR-faber-medium": {
+  "files": [
+   {
+    "path": "pt_BR-faber-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx",
+    "sha256": "75e913eb463db0b6ac7ddf68d3e4c9ac19ace36dc3b710a81039b448352b8ffc",
+    "size": 63221984
+   },
+   {
+    "path": "pt_BR-faber-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx.json",
+    "sha256": "6b6801319e5a70aa4d75c63343515f55d1cd671ecd1ac511586bc16216812261",
+    "size": 6257
+   },
+   {
+    "path": "pt_BR-faber-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/pt/pt_BR/faber/medium/MODEL_CARD",
+    "sha256": "a99caaa7e04fea58294ba4dea46a7ba07fa1f7902c6dff65b6ea2be0e98c5132",
+    "size": 456
+   }
+  ]
+ },
+ "piper/ro_RO-mihai-medium": {
+  "files": [
+   {
+    "path": "ro_RO-mihai-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/ro/ro_RO/mihai/medium/ro_RO-mihai-medium.onnx",
+    "sha256": "ac9e1be65c059279c53500f11e8c276657c7e48a2d33b733add35dbe75748e29",
+    "size": 63221984
+   },
+   {
+    "path": "ro_RO-mihai-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/ro/ro_RO/mihai/medium/ro_RO-mihai-medium.onnx.json",
+    "sha256": "676076b40563fd494fca394265b0a90f9a984f2949b89ed3c83447917b3e8f3a",
+    "size": 6164
+   },
+   {
+    "path": "ro_RO-mihai-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/ro/ro_RO/mihai/medium/MODEL_CARD",
+    "sha256": "40fc63296c26be3d826390102a39e6e90b299b6431210c33a368338a3f9f2a8b",
+    "size": 420
+   }
+  ]
+ },
+ "piper/ru_RU-irina-medium": {
+  "files": [
+   {
+    "path": "ru_RU-irina-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/ru/ru_RU/irina/medium/ru_RU-irina-medium.onnx",
+    "sha256": "4b728cb782e535c3042df35a7f29c08a720e72ceb3ad681d5bc786db4011fadd",
+    "size": 63221984
+   },
+   {
+    "path": "ru_RU-irina-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/ru/ru_RU/irina/medium/ru_RU-irina-medium.onnx.json",
+    "sha256": "f525573fbc96f2f8c07cb4a1299496bd1aee3b807c81a27f408a6a282310491f",
+    "size": 6142
+   },
+   {
+    "path": "ru_RU-irina-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/ru/ru_RU/irina/medium/MODEL_CARD",
+    "sha256": "7c600e11a097c8a4ef23d37cdc3b728133b78bbe97cd832b218e832e9b438cdd",
+    "size": 448
+   }
+  ]
+ },
+ "piper/sk_SK-lili-medium": {
+  "files": [
+   {
+    "path": "sk_SK-lili-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/sk/sk_SK/lili/medium/sk_SK-lili-medium.onnx",
+    "sha256": "5e157712483b66d99289e663ca5728bceb4b4e48d84d837c58796b2f9690de16",
+    "size": 63221984
+   },
+   {
+    "path": "sk_SK-lili-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/sk/sk_SK/lili/medium/sk_SK-lili-medium.onnx.json",
+    "sha256": "3dd2ed090b681d8ddd9117c8413d9c8a5b56e6845b7bdcae8e2269447917e464",
+    "size": 6151
+   },
+   {
+    "path": "sk_SK-lili-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/sk/sk_SK/lili/medium/MODEL_CARD",
+    "sha256": "adabb92f43f3a02b2312e328731cd2d0161126c028988fa77cd4939cf91253d1",
+    "size": 453
+   }
+  ]
+ },
+ "piper/sl_SI-artur-medium": {
+  "files": [
+   {
+    "path": "sl_SI-artur-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/sl/sl_SI/artur/medium/sl_SI-artur-medium.onnx",
+    "sha256": "9222ed93ef425524ad4be0b083369af8ea8db18455576a6016b154192f4ed38c",
+    "size": 63200492
+   },
+   {
+    "path": "sl_SI-artur-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/sl/sl_SI/artur/medium/sl_SI-artur-medium.onnx.json",
+    "sha256": "741283430f1fa2be5c61717c6f1fe795a7b9f537491927340dd12f90f3b3cc04",
+    "size": 4970
+   },
+   {
+    "path": "sl_SI-artur-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/sl/sl_SI/artur/medium/MODEL_CARD",
+    "sha256": "fe8431d0830a41260379ba7f8813e3dfb515c02684a0663702f45e047e31bba9",
+    "size": 329
+   }
+  ]
+ },
+ "piper/es_ES-sharvard-medium": {
+  "files": [
+   {
+    "path": "es_ES-sharvard-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/es/es_ES/sharvard/medium/es_ES-sharvard-medium.onnx",
+    "sha256": "234dc4cf0fdb53ccb76b9b2c4d7ef1330364762674c1b78c1b62d8608c528a54",
+    "size": 76753841
+   },
+   {
+    "path": "es_ES-sharvard-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/es/es_ES/sharvard/medium/es_ES-sharvard-medium.onnx.json",
+    "sha256": "c3d92a576c2fb5ac5120c9feeb6dd09e6577a564e20c75b91981ee1ceb441a90",
+    "size": 6160
+   },
+   {
+    "path": "es_ES-sharvard-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/es/es_ES/sharvard/medium/MODEL_CARD",
+    "sha256": "05d80690fb21967f301e69a86c61b3c2320002f941a0d7f9423c805ae653b59f",
+    "size": 882
+   }
+  ]
+ },
+ "piper/sq_AL-edon-medium": {
+  "files": [
+   {
+    "path": "sq_AL-edon-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/sq/sq_AL/edon/medium/sq_AL-edon-medium.onnx",
+    "sha256": "d919777edf1c22d4cd34a34eae4f2e41fd5d3882c0d778d5c90b1832a079b912",
+    "size": 63221984
+   },
+   {
+    "path": "sq_AL-edon-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/sq/sq_AL/edon/medium/sq_AL-edon-medium.onnx.json",
+    "sha256": "16aebd81e968327c28410916437e69939d7c3000bf3945717619e1a4d943d839",
+    "size": 6208
+   },
+   {
+    "path": "sq_AL-edon-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/sq/sq_AL/edon/medium/MODEL_CARD",
+    "sha256": "d9eb26bed8eb2c89f993b6bedce7f911400d5725b00d46bfa86b9e60374776ca",
+    "size": 423
+   }
+  ]
+ },
+ "piper/sv_SE-nst-medium": {
+  "files": [
+   {
+    "path": "sv_SE-nst-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/sv/sv_SE/nst/medium/sv_SE-nst-medium.onnx",
+    "sha256": "df011f56825a59dd1efc080c38a65a1ef70407e60f63050e9246f43a3d7e471e",
+    "size": 63104526
+   },
+   {
+    "path": "sv_SE-nst-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/sv/sv_SE/nst/medium/sv_SE-nst-medium.onnx.json",
+    "sha256": "d45dd74cbb4eca58694bf04a97e243044092476f28a55ae26424f0653086980a",
+    "size": 4157
+   },
+   {
+    "path": "sv_SE-nst-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/sv/sv_SE/nst/medium/MODEL_CARD",
+    "sha256": "c85d3e26e47d93e9d9b8572d3c89537c3f8ff212595cb9a3fbd2e07c19432317",
+    "size": 306
+   }
+  ]
+ },
+ "piper/tr_TR-dfki-medium": {
+  "files": [
+   {
+    "path": "tr_TR-dfki-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/tr/tr_TR/dfki/medium/tr_TR-dfki-medium.onnx",
+    "sha256": "2a1eeca0c95bbd0b941544c78f2e70403c12498f6f19a6b61c3f95aa2fed8e25",
+    "size": 63221984
+   },
+   {
+    "path": "tr_TR-dfki-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/tr/tr_TR/dfki/medium/tr_TR-dfki-medium.onnx.json",
+    "sha256": "78a1d043af1f005527a76cccdde27bd628264db66069f179631288cfc7c92094",
+    "size": 6240
+   },
+   {
+    "path": "tr_TR-dfki-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/tr/tr_TR/dfki/medium/MODEL_CARD",
+    "sha256": "321ac55446e2d823feb9c12a5f74485db2aa491ccb18cb9aea69588214f6e19b",
+    "size": 642
+   }
+  ]
+ },
+ "piper/uk_UA-ukrainian_tts-medium": {
+  "files": [
+   {
+    "path": "uk_UA-ukrainian_tts-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/uk/uk_UA/ukrainian_tts/medium/uk_UA-ukrainian_tts-medium.onnx",
+    "sha256": "7920419ac5f6fd8b6450520f24b52ed5a319cb53dd018fbcd71c9e079cbac84f",
+    "size": 76735663
+   },
+   {
+    "path": "uk_UA-ukrainian_tts-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/uk/uk_UA/ukrainian_tts/medium/uk_UA-ukrainian_tts-medium.onnx.json",
+    "sha256": "4e96e72917ca9b94edc77d6ccfee03a73f450ba2fc1ca93c2e562bc014e5aa55",
+    "size": 2002
+   },
+   {
+    "path": "uk_UA-ukrainian_tts-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/uk/uk_UA/ukrainian_tts/medium/MODEL_CARD",
+    "sha256": "ce09d0c9d1d90cdc98d1ea8a4ecbdeb5e937d44593876e4194302c5eabbaad9d",
+    "size": 267
+   }
+  ]
+ },
+ "piper/ur_PK-fasih-medium": {
+  "files": [
+   {
+    "path": "ur_PK-fasih-medium.onnx",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/ur/ur_PK/fasih/medium/ur_PK-fasih-medium.onnx",
+    "sha256": "dd90575d8729222b1a90b3fc7137118588f7e3c89c41e4b88dfc8e4194313522",
+    "size": 64832023
+   },
+   {
+    "path": "ur_PK-fasih-medium.onnx.json",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/ur/ur_PK/fasih/medium/ur_PK-fasih-medium.onnx.json",
+    "sha256": "05709bd87f1b619e4d359a7d731246d09686dc11c3adce23b09ea9faa4fd4a62",
+    "size": 3237
+   },
+   {
+    "path": "ur_PK-fasih-medium.MODEL_CARD",
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/ur/ur_PK/fasih/medium/MODEL_CARD",
+    "sha256": "566fe43bd32599cb26f691f2e6e52705020e692a1b76b963f058adb1fa248151",
+    "size": 3739
+   }
+  ]
+ },
+ "argos/ar_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-ar_en-1_0.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-ar_en.argosmodel"
+   ],
+   "sha256": "bc98cd4e27ca1cebfae9b7086b2ebc635e4dbed45e7cb5f0891cb7d22feacfad",
+   "size": 81869670
+  }
+ },
+ "argos/en_ar": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_ar-1_0.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_ar.argosmodel"
+   ],
+   "sha256": "e2a6e84337f7ebbb55f9dc61dcba3a861c0d786ae5a46fa198fd8d6473f5c775",
+   "size": 88502631
+  }
+ },
+ "argos/bn_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-bn_en-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-bn_en.argosmodel"
+   ],
+   "sha256": "1fdc080e676a930bae436b82bf856077191b1497c086d3d3d15cf63a7ad476fe",
+   "size": 70704005
+  }
+ },
+ "argos/en_bn": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_bn-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_bn.argosmodel"
+   ],
+   "sha256": "2b70f590df0170315323442816391552519b6f0d3aa6c2d1184b562a682465a7",
+   "size": 70958134
+  }
+ },
+ "argos/bg_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-bg_en-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-bg_en.argosmodel"
+   ],
+   "sha256": "a9fd00e8d67fbe6dd9cf07012a284d51916f2d0480a4bfe8add9ba7fd4375055",
+   "size": 72511292
+  }
+ },
+ "argos/en_bg": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_bg-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_bg.argosmodel"
+   ],
+   "sha256": "28401fbb5f94e1ce8a54e3005beea9d5f08767d67e3e0900940e08722cfc275a",
+   "size": 72324211
+  }
+ },
+ "argos/ca_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-ca_en-1_7.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-ca_en.argosmodel"
+   ],
+   "sha256": "d1fd06e9f3d919440b05470b3268b8c9077f15519f2a375e19d78825020c8771",
+   "size": 75431251
+  }
+ },
+ "argos/en_ca": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_ca-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_ca.argosmodel"
+   ],
+   "sha256": "67a1ef9e3bab7e1b39b7a75d30aa18beb251489a895b12d8be61c14eab6fca18",
+   "size": 72211311
+  }
+ },
+ "argos/cs_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-cs_en-1_9_6.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-cs_en.argosmodel"
+   ],
+   "sha256": "f1683b1ac5e826c7e3db2b0ea5d73191cdd695d6523b112363d8a769203dcb62",
+   "size": 71354355
+  }
+ },
+ "argos/en_cs": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_cs-1_9_6.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_cs.argosmodel"
+   ],
+   "sha256": "f2f5b93fc5a5aa3aa6bece99e0fa9f80487bb9a2ea4e0c3def58d6a4af37c81f",
+   "size": 67275814
+  }
+ },
+ "argos/zh_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-zh_en-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-zh_en.argosmodel"
+   ],
+   "sha256": "62e7af5a3a48b530e47b7b3e5c78c2de79073ecd815750d2bf3ab35b4a67da2d",
+   "size": 74481402
+  }
+ },
+ "argos/en_zh": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_zh-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_zh.argosmodel"
+   ],
+   "sha256": "433e7c4f034d87fbe2353161e05f18646d7999452f801a4e1f0378522b9850ab",
+   "size": 70743021
+  }
+ },
+ "argos/da_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-da_en-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-da_en.argosmodel"
+   ],
+   "sha256": "cf0e4ddc78a6cc4c9093fcd8b5f22285fc5d0a8fe8650940cdc913da6295c585",
+   "size": 69084740
+  }
+ },
+ "argos/en_da": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_da-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_da.argosmodel"
+   ],
+   "sha256": "58c22c1b2f78cdfcb1777cccd88c7959c9eef57647a00440148574d6626d6393",
+   "size": 67523692
+  }
+ },
+ "argos/de_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-de_en-1_3.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-de_en.argosmodel"
+   ],
+   "sha256": "bc8b6dab53deda59a1d0c314f43127f20679b009aefef290bd6e9229e14fcc39",
+   "size": 86704510
+  }
+ },
+ "argos/en_de": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_de-1_3.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_de.argosmodel"
+   ],
+   "sha256": "8d9cd82aedd55a37c3ad98668c7e6d6d806e353435a6d288ab541aa660d11473",
+   "size": 87106499
+  }
+ },
+ "argos/el_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-el_en-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-el_en.argosmodel"
+   ],
+   "sha256": "51fa664c561a25d48150ab1d334e2f43e43c082c37bc82222b7c98804614563c",
+   "size": 72161252
+  }
+ },
+ "argos/en_el": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_el-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_el.argosmodel"
+   ],
+   "sha256": "ac5a359363b14490a2c6614e6c5ae4a58a8bbbc739b17a4cb3616fe46f2c329b",
+   "size": 69660890
+  }
+ },
+ "argos/et_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-et_en-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-et_en.argosmodel"
+   ],
+   "sha256": "385c288fa814f60734a0668672f205b71e1e81c5a5d4862b96a41dba649618f0",
+   "size": 156230482
+  }
+ },
+ "argos/en_et": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_et-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_et.argosmodel"
+   ],
+   "sha256": "a9497b139efb09d59861e11219e7be4b2fc884b878d700945080a038889cda88",
+   "size": 156422931
+  }
+ },
+ "argos/eu_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-eu_en-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-eu_en.argosmodel"
+   ],
+   "sha256": "8660002a61a6fb23c67f4b454bf615ecc95557acdf93086b20b785734b374271",
+   "size": 75734576
+  }
+ },
+ "argos/en_eu": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_eu-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_eu.argosmodel"
+   ],
+   "sha256": "f49b7a2586485072766961b75956d32b884099c231d64ae0775d29480080dabb",
+   "size": 75768884
+  }
+ },
+ "argos/fi_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-fi_en-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-fi_en.argosmodel"
+   ],
+   "sha256": "7be1ad3a02c160ac1a2a33697b59a20ae49cbfe92f4cb34fd6185841a7bd00fe",
+   "size": 69019776
+  }
+ },
+ "argos/en_fi": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_fi-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_fi.argosmodel"
+   ],
+   "sha256": "172c32485b89233983d1bd4d9e73fc22924ec0cb59bae4c97e299fdd4f083e0e",
+   "size": 69132412
+  }
+ },
+ "argos/fr_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-fr_en-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-fr_en.argosmodel"
+   ],
+   "sha256": "3b3052fee6bb1e8e8e632a26a723eb2a2c7710dfe73ba61ffd9b83e85d4f14c1",
+   "size": 66585033
+  }
+ },
+ "argos/en_fr": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_fr-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_fr.argosmodel"
+   ],
+   "sha256": "3a65ed83364f4e7b06e30f9dd823db1934899ed3ce839e63f46dc7b09dc797b4",
+   "size": 65472327
+  }
+ },
+ "argos/he_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-he_en-1_5.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-he_en.argosmodel"
+   ],
+   "sha256": "ff8ac0ce734a82f8508ff39eaa90c110f66a2df3a93f03cf6ca72c4a60093470",
+   "size": 115704948
+  }
+ },
+ "argos/en_he": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_he-1_5.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_he.argosmodel"
+   ],
+   "sha256": "f4b75e20bd51ccef54f2e09d684f40b7f70e3682a6f17ae42dc9d496bbce4d17",
+   "size": 125594693
+  }
+ },
+ "argos/hi_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-hi_en-1_1.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-hi_en.argosmodel"
+   ],
+   "sha256": "f99eadf297073c0f5a320df5d634ebb73e9ab0b819404edf7bd0a0daf6b1ce43",
+   "size": 102381771
+  }
+ },
+ "argos/en_hi": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_hi-1_1.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_hi.argosmodel"
+   ],
+   "sha256": "60470a003a9c7339db8c060ed8eafc7cf999ba90dfa5dceebd8d0a4f75f1d3f0",
+   "size": 106752178
+  }
+ },
+ "argos/hu_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-hu_en-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-hu_en.argosmodel"
+   ],
+   "sha256": "aa47290c64ba26a59dff60da464a4eb4466841241594b4dd023ab597b9f6faba",
+   "size": 71809926
+  }
+ },
+ "argos/en_hu": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_hu-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_hu.argosmodel"
+   ],
+   "sha256": "63cd48e94fce5041fb0b3ef6394900a5f4ea014f90f9509e57bf10d79d8bbb10",
+   "size": 67859271
+  }
+ },
+ "argos/id_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-id_en-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-id_en.argosmodel"
+   ],
+   "sha256": "b494f6109dd7ceae32cb44cc721a14039abce938dc773a70087e73301ef4fed4",
+   "size": 68650073
+  }
+ },
+ "argos/en_id": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_id-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_id.argosmodel"
+   ],
+   "sha256": "fe5773201222806cfc802a094c5758ada6c25e10dbdd306d0c46bf200aac25fd",
+   "size": 68010209
+  }
+ },
+ "argos/it_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-it_en-1_0.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-it_en.argosmodel"
+   ],
+   "sha256": "d2dd23b8b702f612b8127f07c7a0391f5f2a8b93344e6ddc9dd93c81824e85cb",
+   "size": 87190224
+  }
+ },
+ "argos/en_it": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_it-1_0.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_it.argosmodel"
+   ],
+   "sha256": "dde2180001a47904ecbbd688a41e35db8a040e4fd5b52e4f29b4bb499516ab32",
+   "size": 87660780
+  }
+ },
+ "argos/ja_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-ja_en-1_1.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-ja_en.argosmodel"
+   ],
+   "sha256": "623e3477959a815eb0a5ef53e09079ae8f1f9d3bbcd230473baf28c03fb83335",
+   "size": 117155716
+  }
+ },
+ "argos/en_ja": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_ja-1_1.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_ja.argosmodel"
+   ],
+   "sha256": "16300cc4eaa85320520cabcf433b63d01be40ef6966251de72043a083408f716",
+   "size": 120470284
+  }
+ },
+ "argos/ko_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-ko_en-1_1.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-ko_en.argosmodel"
+   ],
+   "sha256": "6da8f3db6ca40f42b1875570a1c06856f6e17c7ef62845d85de217ba548c1471",
+   "size": 118852077
+  }
+ },
+ "argos/en_ko": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_ko-1_1.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_ko.argosmodel"
+   ],
+   "sha256": "e03d8e65e6d44525ec5808c3409fcf8728c76c2c76925372b6d3dc3278de17fc",
+   "size": 120789009
+  }
+ },
+ "argos/lt_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-lt_en-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-lt_en.argosmodel"
+   ],
+   "sha256": "8ae06df7e47a344c9e58edfd92156333d7e4e69ede9adb7a77c17bcfa498dac7",
+   "size": 71408160
+  }
+ },
+ "argos/en_lt": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_lt-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_lt.argosmodel"
+   ],
+   "sha256": "d15e1f3cc1042adcc7907234b3a9e6fd19fee20e9f3de6ff5515a31f0b59bedc",
+   "size": 67740148
+  }
+ },
+ "argos/lv_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-lv_en-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-lv_en.argosmodel"
+   ],
+   "sha256": "a61c1b467ce51f5449496fc6a4e01fba098a1a3b1f1dafcafb12a512a3aef485",
+   "size": 71393221
+  }
+ },
+ "argos/en_lv": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_lv-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_lv.argosmodel"
+   ],
+   "sha256": "c95a467af846f67531685c57ff42f10548fc2eaf5e7c59f50c05e95a6e00ce73",
+   "size": 68206333
+  }
+ },
+ "argos/nl_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-nl_en-1_8.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-nl_en.argosmodel"
+   ],
+   "sha256": "f49ac90c5812e0cb86a2858f4cfa61accec8709612728e6f805f0771c9a91e0e",
+   "size": 69944805
+  }
+ },
+ "argos/en_nl": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_nl-1_8.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_nl.argosmodel"
+   ],
+   "sha256": "91406f040619fb519e16af9c304709e9f3195297e626eec6924d62c7c981a33b",
+   "size": 71504559
+  }
+ },
+ "argos/nb_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-nb_en-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-nb_en.argosmodel"
+   ],
+   "sha256": "ee2e3b3541abecb51566b095d3409d97c61b920c9e37956d211fb8b9e9e7d027",
+   "size": 67407741
+  }
+ },
+ "argos/en_nb": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_nb-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_nb.argosmodel"
+   ],
+   "sha256": "57968230195e64e07ed44f3becc9222b9c7f23e88b6cebaeba3d4b56d3d140fc",
+   "size": 66218935
+  }
+ },
+ "argos/fa_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-fa_en-1_5.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-fa_en.argosmodel"
+   ],
+   "sha256": "ee79b584708fefff1cf61181fcb89b9c207b3bfeb2287c5610c3399dd034074c",
+   "size": 118419119
+  }
+ },
+ "argos/en_fa": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_fa-1_5.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_fa.argosmodel"
+   ],
+   "sha256": "9960466e7c3ea1732ef8a2260e8f25581498e9b4c3319b442ee1ea8ba0264466",
+   "size": 124013736
+  }
+ },
+ "argos/pl_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-pl_en-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-pl_en.argosmodel"
+   ],
+   "sha256": "07eda9edbd6ae5121df7c1d7bd847030423269b8c5056f1c222495c4a81e1721",
+   "size": 71696499
+  }
+ },
+ "argos/en_pl": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_pl-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_pl.argosmodel"
+   ],
+   "sha256": "85d865369326b6d8220876fbd7bc552fa5ec8b99e81161fab4a26f78187cedbc",
+   "size": 67294886
+  }
+ },
+ "argos/pt_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-pt_en-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-pt_en.argosmodel"
+   ],
+   "sha256": "ae76df6f650895c16f2b582065014fab496755ca846ecb19fae81d51f332a38e",
+   "size": 69447231
+  }
+ },
+ "argos/en_pt": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_pt-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_pt.argosmodel"
+   ],
+   "sha256": "0c5350a2fa5b923de1346edc0d42e08e38bab2e33cede3a0b9a48eb4281ad8a9",
+   "size": 66179184
+  }
+ },
+ "argos/ro_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-ro_en-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-ro_en.argosmodel"
+   ],
+   "sha256": "21dba44a9a2455d385264ff103e9eaa5bfc6c0b83eef69e6d1df4c497bcd00af",
+   "size": 70545301
+  }
+ },
+ "argos/en_ro": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_ro-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_ro.argosmodel"
+   ],
+   "sha256": "bf8909d2b1e734f73ef4e892fd53c68fa4a96853b5b786b16da596a5ed258003",
+   "size": 71049078
+  }
+ },
+ "argos/ru_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-ru_en-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-ru_en.argosmodel"
+   ],
+   "sha256": "e9ba8bf722d10a4a4c39f74289d5938fd47eac08dbe4ed0afd22d89445a5c3ac",
+   "size": 156239112
+  }
+ },
+ "argos/en_ru": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_ru-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_ru.argosmodel"
+   ],
+   "sha256": "591d743ae103752b88ffc38785c50421320f4eff93c8967e0d3d2e14d4e27811",
+   "size": 195746693
+  }
+ },
+ "argos/sk_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-sk_en-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-sk_en.argosmodel"
+   ],
+   "sha256": "864f50eec15c0bb2978130cec3457d16ae5645a2737d58a3c290dcb63aa0eae5",
+   "size": 71441991
+  }
+ },
+ "argos/en_sk": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_sk-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_sk.argosmodel"
+   ],
+   "sha256": "937a73ea56435772a60623959b4f3873dbe65c3de7446f3462919a32c62fd788",
+   "size": 71114489
+  }
+ },
+ "argos/sl_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-sl_en-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-sl_en.argosmodel"
+   ],
+   "sha256": "dc7d0b60329aaa941067bb14068f977e4cf10b86c336a36bb6b14e912d49371d",
+   "size": 71989365
+  }
+ },
+ "argos/en_sl": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_sl-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_sl.argosmodel"
+   ],
+   "sha256": "19bd9c6188f5a36722aac4ed1601b4824b10081efa25fff39de50f1879c37f57",
+   "size": 69632517
+  }
+ },
+ "argos/es_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-es_en-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-es_en.argosmodel"
+   ],
+   "sha256": "c54df2b62fceaf54a3ce5d97db6bf56efd7940063329f6778f4212d2acb370d4",
+   "size": 285208831
+  }
+ },
+ "argos/en_es": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_es-1_0.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_es.argosmodel"
+   ],
+   "sha256": "d698d0ef87ad70d5d184b7fa6965905bf4368f09a2bb9ffb165a79bac96af0c4",
+   "size": 87503191
+  }
+ },
+ "argos/sq_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-sq_en-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-sq_en.argosmodel"
+   ],
+   "sha256": "3cdafddb8067bc056d7495639830d1551d2c2a892d27531a8aac789cd0b15884",
+   "size": 70457340
+  }
+ },
+ "argos/en_sq": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_sq-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_sq.argosmodel"
+   ],
+   "sha256": "4d58f26f3e223cc0d35e784e00d496a552c355ba74fe4bee45f7e337561ad312",
+   "size": 69657647
+  }
+ },
+ "argos/sv_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-sv_en-1_5.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-sv_en.argosmodel"
+   ],
+   "sha256": "b4afa5e9ad1834e80bf3f87c74f497bab118d358dbf174320d3e5acdfcdae2f8",
+   "size": 94928329
+  }
+ },
+ "argos/en_sv": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_sv-1_5.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_sv.argosmodel"
+   ],
+   "sha256": "d697224b443d212a04d24eb2ea0b615cb663eb24d4d21b70979673507b4d1e49",
+   "size": 107585048
+  }
+ },
+ "argos/tr_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-tr_en-1_5.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-tr_en.argosmodel"
+   ],
+   "sha256": "15217905586561fac843efb5730aabff9a1534d5a9aa3f6ebcc0f9641394ac2d",
+   "size": 120561223
+  }
+ },
+ "argos/en_tr": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_tr-1_5.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_tr.argosmodel"
+   ],
+   "sha256": "2d553a00880a0c21dea5b1c375535659e6bf18c9bf2ce9847c2a2fd2ff50316a",
+   "size": 124742526
+  }
+ },
+ "argos/uk_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-uk_en-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-uk_en.argosmodel"
+   ],
+   "sha256": "374fd797fd403875c241d018398c77f239b092c6ba5ed7488320838fa1532850",
+   "size": 76077099
+  }
+ },
+ "argos/en_uk": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_uk-1_4.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_uk.argosmodel"
+   ],
+   "sha256": "037ebc690c0f7287bff01b09006f76707d7089134205a91ef3d823a3c73811e3",
+   "size": 119889246
+  }
+ },
+ "argos/ur_en": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-ur_en-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-ur_en.argosmodel"
+   ],
+   "sha256": "0d722bb7c4686a58ad1361202b192294cb939518d6f851741e68b36bb2e56d73",
+   "size": 69679858
+  }
+ },
+ "argos/en_ur": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-en_ur-1_9.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-en_ur.argosmodel"
+   ],
+   "sha256": "5ca67bf37de95941e0eb8b6ad07db197023d13290ab5bd61851d3edc31f0a859",
+   "size": 69226461
+  }
+ },
+ "argos/es_pt": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-es_pt-1_0.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-es_pt.argosmodel"
+   ],
+   "sha256": "c772951dee3917f799b701bde0612331f54e1aa09d709dd057bee6b41bb04936",
+   "size": 67510435
+  }
+ },
+ "argos/pt_es": {
+  "archive": {
+   "urls": [
+    "https://argos-net.com/v1/translate-pt_es-1_0.argosmodel",
+    "https://huggingface.co/shethjenil/argostranslate/resolve/dbf229d6675e9ea11aeeb364a8d55fc81418d531/translate-pt_es.argosmodel"
+   ],
+   "sha256": "72bdf5ef169f4321a810a03fe8639b207c925434d2abc90dfa6adc9a42197180",
+   "size": 67509195
+  }
+ },
+ "opus/en-es": {
+  "convert": {
+   "urls": [
+    "https://object.pouta.csc.fi/Tatoeba-MT-models/eng-spa/opus-2021-02-19.zip"
+   ],
+   "sha256": "f76bd91280deb275a36ccee61c1069e7808badd3e19ac73f0def08f18aaf896d"
+  },
+  "files": [
+   {
+    "path": "en-es/LICENSE",
+    "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+   },
+   {
+    "path": "en-es/README.md",
+    "sha256": "0c2de3b69d0afd7cd6f59cc9910e2dfa4e114bdf9849e60b6e5b5f2fca17d282"
+   },
+   {
+    "path": "en-es/ct2/config.json",
+    "sha256": "ab8edb706893e227a5a6435f0938210f1e36ae0ebba94acd40720110865ab347"
+   },
+   {
+    "path": "en-es/ct2/model.bin",
+    "sha256": "551cefdb78804acbf62242fcdb58e7ecfd271ea906c561876d7706e41e2348ca"
+   },
+   {
+    "path": "en-es/ct2/shared_vocabulary.json",
+    "sha256": "040e48c9d00734f48506e052695837720bd1f6aa01c70636cde83038362baf19"
+   },
+   {
+    "path": "en-es/source.spm",
+    "sha256": "4dd547c24816a335e7b0b2e63376a8f1b3cbfc671eda5ab808dd44fdadaa8791"
+   },
+   {
+    "path": "en-es/target.spm",
+    "sha256": "e236ee6d866b635c0142114f8647f39831f9d92534aa2aad75c942f6a78ad0e3"
+   }
+  ]
+ },
+ "opus/es-en": {
+  "convert": {
+   "urls": [
+    "https://object.pouta.csc.fi/Tatoeba-MT-models/spa-eng/opus-2021-02-19.zip"
+   ],
+   "sha256": "9e8424c19bc86992b7d723c23d07193933e7c53d67f551ae3471af6065cc64f6"
+  },
+  "files": [
+   {
+    "path": "es-en/LICENSE",
+    "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+   },
+   {
+    "path": "es-en/README.md",
+    "sha256": "ea439e386dbf1d4a60ba9360f796674efa9e49389a1b63242601503ff964bc18"
+   },
+   {
+    "path": "es-en/ct2/config.json",
+    "sha256": "ab8edb706893e227a5a6435f0938210f1e36ae0ebba94acd40720110865ab347"
+   },
+   {
+    "path": "es-en/ct2/model.bin",
+    "sha256": "ffd1e8c8b6ae59edc0d28d472ca52a412eb81c9665ada494c53d4cb6c765fb74"
+   },
+   {
+    "path": "es-en/ct2/shared_vocabulary.json",
+    "sha256": "040e48c9d00734f48506e052695837720bd1f6aa01c70636cde83038362baf19"
+   },
+   {
+    "path": "es-en/source.spm",
+    "sha256": "e236ee6d866b635c0142114f8647f39831f9d92534aa2aad75c942f6a78ad0e3"
+   },
+   {
+    "path": "es-en/target.spm",
+    "sha256": "4dd547c24816a335e7b0b2e63376a8f1b3cbfc671eda5ab808dd44fdadaa8791"
+   }
+  ]
+ }
+}

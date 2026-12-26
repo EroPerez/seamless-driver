@@ -89,13 +89,6 @@ def view_text(view: Gtk.TextView) -> str:
     return buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), False).strip()
 
 
-def voice_spin(value: int) -> Adw.SpinRow:
-    row = Adw.SpinRow.new_with_range(0, 199, 1)
-    row.set_title(_("Voz (0–199)"))
-    row.set_value(value)
-    return row
-
-
 class Player(Gtk.Box):
     """Reproductor de un audio, como el <audio controls> de la web."""
 
@@ -276,11 +269,8 @@ class ToolsWindow(Adw.Window):
 
     def _swap_sides(self) -> None:
         a, b = self.live_a.get_selected(), self.live_b.get_selected()
-        voice_a, voice_b = self.app.row_speaker_a.get_value(), self.app.row_speaker_b.get_value()
         self.live_a.set_selected(b)
         self.live_b.set_selected(a)
-        self.app.row_speaker_a.set_value(voice_b)
-        self.app.row_speaker_b.set_value(voice_a)
 
     def _update_session_button(self) -> None:
         running = not self._stop.is_set()
@@ -399,8 +389,6 @@ class ToolsWindow(Adw.Window):
 
     def _turn(self, stop: threading.Event, pcm: bytes, side: str) -> None:
         other = "b" if side == "a" else "a"
-        source = self.code_of(self.live_a if side == "a" else self.live_b)
-        target = self.code_of(self.live_b if side == "a" else self.live_a)
         GLib.idle_add(lambda: self._state(side, _("Traduciendo"), _("Traduciendo…")))
         wav = pcm16_to_wav(pcm, RATE)
         try:
@@ -420,15 +408,6 @@ class ToolsWindow(Adw.Window):
         process = self._spawn(file_command(path, output))
         process.wait()
         self._processes.remove(process)
-        if data.get("needs_transcript") and not stop.is_set():
-            query = urllib.parse.urlencode({"source_lang": source, "target_lang": target,
-                                            "translated_text": entry["translated"]})
-            try:
-                raw, _headers = call(self.base_url, f"/api/conversation/transcript?{query}", wav, "audio/wav")
-                text = json.loads(raw)
-                GLib.idle_add(self._set_turn_text, entry, text.get("source_text"), text.get("translated_text"))
-            except RuntimeError as exc:
-                GLib.idle_add(self._set_turn_text, entry, _("No se pudo transcribir: {0}", str(exc)), "")
         if not stop.is_set():
             self.side = other if self.app.config.get("auto_turn", True) else side
             current = self.side
@@ -441,10 +420,8 @@ class ToolsWindow(Adw.Window):
                         margin_top=10, margin_bottom=10, margin_start=12)
         other = "B" if side == "a" else "A"
         texts.append(label(f"{side.upper()} → {other} · {latency or 0} ms", "dim-label", "caption"))
-        entry["translated_label"] = label(entry["translated"], "heading")
-        entry["original_label"] = label(entry["original"], "dim-label")
-        texts.append(entry["translated_label"])
-        texts.append(entry["original_label"])
+        texts.append(label(entry["translated"], "heading"))
+        texts.append(label(entry["original"], "dim-label"))
         card.append(texts)
         replay = button("", "media-playback-start-symbolic",
                         lambda: subprocess.Popen(file_command(path, str(
@@ -455,12 +432,6 @@ class ToolsWindow(Adw.Window):
         card.append(replay)
         card.path = path
         self.turn_list.prepend(card)
-        return False
-
-    def _set_turn_text(self, entry: dict, original: str | None, translated: str | None) -> bool:
-        if "original_label" in entry:
-            entry["original_label"].set_text(original or _("(sin voz detectada)"))
-            entry["translated_label"].set_text(translated or entry["translated"])
         return False
 
     def _clear_turns(self) -> None:
@@ -476,13 +447,6 @@ class ToolsWindow(Adw.Window):
     def _build_text(self) -> Gtk.Widget:
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         config = self.app.config
-        endpoint = Gtk.Box(halign=Gtk.Align.END)
-        endpoint.add_css_class("linked")
-        self.use_translate = Gtk.ToggleButton(label="/v1/translate", active=True)
-        endpoint.append(self.use_translate)
-        endpoint.append(Gtk.ToggleButton(label="/v1/responses", group=self.use_translate))
-        page.append(endpoint)
-
         self.text_from = self.language_row(_("Origen"), str(config.get("language_a")))
         self.text_to = self.language_row(_("Destino"), str(config.get("language_b")))
         page.append(self.rows(self.text_from, self.text_to))
@@ -513,8 +477,6 @@ class ToolsWindow(Adw.Window):
         self.text_output.set_selectable(True)
         page.append(self.text_output)
 
-        self.text_voice = voice_spin(1)
-        page.append(self.rows(self.text_voice))
         actions = Gtk.Box(spacing=8)
         self.speak_button = button(_("Escuchar"), "audio-volume-high-symbolic", self._speak)
         self.copy_button = button(_("Copiar"), "edit-copy-symbolic", self._copy)
@@ -539,8 +501,7 @@ class ToolsWindow(Adw.Window):
             self.toast(_("Escribe un texto para traducir."))
             return
         payload = {"text": text, "source_lang": self.code_of(self.text_from),
-                   "target_lang": self.code_of(self.text_to),
-                   "endpoint": "translate" if self.use_translate.get_active() else "responses"}
+                   "target_lang": self.code_of(self.text_to)}
         self.translate_button.set_sensitive(False)
         self.text_latency.set_text("")
 
@@ -548,7 +509,7 @@ class ToolsWindow(Adw.Window):
             data = json.loads(result[0])
             self.translation = data["translated_text"]
             self.text_output.set_text(self.translation)
-            self.text_latency.set_text(f"{data['latency_ms']} ms · {data['endpoint']}")
+            self.text_latency.set_text(f"{data['latency_ms']} ms · {data['engine']}")
             for widget in (self.translate_button, self.speak_button, self.copy_button):
                 widget.set_sensitive(True)
 
@@ -562,8 +523,7 @@ class ToolsWindow(Adw.Window):
         self.run_async(lambda: call_json(self.base_url, "/api/translate", payload), done, failed)
 
     def _speak(self) -> None:
-        payload = {"text": self.translation, "target_lang": self.code_of(self.text_to),
-                   "speaker_id": int(self.text_voice.get_value())}
+        payload = {"text": self.translation, "target_lang": self.code_of(self.text_to)}
         self.speak_button.set_sensitive(False)
 
         def done(result) -> None:
@@ -592,12 +552,11 @@ class ToolsWindow(Adw.Window):
         page.append(self.preview)
         self.voice_source = self.language_row(_("Idioma origen"), str(config.get("language_a")))
         self.voice_target = self.language_row(_("Idioma destino"), str(config.get("language_b")))
-        self.voice_speaker = voice_spin(1)
-        page.append(self.rows(self.voice_source, self.voice_target, self.voice_speaker))
+        page.append(self.rows(self.voice_source, self.voice_target))
         actions = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER)
         self.asr_button = button(_("Transcribir"), "audio-input-microphone-symbolic", self._transcribe,
                                  "suggested-action")
-        self.s2st_button = button(_("Traducir voz (S2ST)"), "media-playback-start-symbolic", self._speech_translate)
+        self.s2st_button = button(_("Traducir voz"), "media-playback-start-symbolic", self._speech_translate)
         for widget in (self.asr_button, self.s2st_button):
             widget.set_sensitive(False)
             actions.append(widget)
@@ -612,8 +571,7 @@ class ToolsWindow(Adw.Window):
         scroll, self.tts_input = text_area(110)
         page.append(scroll)
         self.tts_lang = self.language_row(_("Idioma"), str(config.get("language_b")))
-        self.tts_speaker = voice_spin(0)
-        page.append(self.rows(self.tts_lang, self.tts_speaker))
+        page.append(self.rows(self.tts_lang))
         self.tts_button = button(_("Generar voz"), "audio-volume-high-symbolic", self._synthesize, "suggested-action")
         self.tts_button.set_halign(Gtk.Align.CENTER)
         page.append(self.tts_button)
@@ -651,7 +609,7 @@ class ToolsWindow(Adw.Window):
     def _file_request(self, path: str, params: dict) -> tuple[bytes, dict]:
         with open(self.file.get_path(), "rb") as handle:
             data = handle.read()
-        query = urllib.parse.urlencode({**params, "filename": self.file.get_basename()})
+        query = urllib.parse.urlencode(params)
         return call(self.base_url, f"{path}?{query}", data, "application/octet-stream")
 
     def _transcribe(self) -> None:
@@ -662,7 +620,7 @@ class ToolsWindow(Adw.Window):
         def done(result) -> None:
             data = json.loads(result[0])
             self.asr_button.set_sensitive(True)
-            self.voice_result.set_text(_("Transcripción · ASR ({0} ms)", data["latency_ms"])
+            self.voice_result.set_text(_("Transcripción · {0} ms", data["latency_ms"])
                                        + "\n" + (data.get("text") or _("(sin texto)")))
 
         def failed(message: str) -> None:
@@ -672,16 +630,16 @@ class ToolsWindow(Adw.Window):
         self.run_async(lambda: self._file_request("/api/asr", {"language": language}), done, failed)
 
     def _speech_translate(self) -> None:
-        params = {"source_lang": self.code_of(self.voice_source), "target_lang": self.code_of(self.voice_target),
-                  "speaker_id": int(self.voice_speaker.get_value())}
+        params = {"source_lang": self.code_of(self.voice_source), "target_lang": self.code_of(self.voice_target)}
         self.s2st_button.set_sensitive(False)
         self.voice_result.set_text(_("Traduciendo voz…"))
 
         def done(result) -> None:
             self.s2st_button.set_sensitive(True)
-            latency = result[1].get("X-Latency-Ms")
-            self.voice_result.set_text(_("Voz traducida · S2ST {0}", f"({latency} ms)" if latency else ""))
-            self.result_player.load(temp_wav(result[0]), temporary=True, autoplay=True)
+            data = json.loads(result[0])
+            self.voice_result.set_text("\n".join((
+                _("Voz traducida · {0} ms", data["latency_ms"]), data["source_text"], data["translated_text"])))
+            self.result_player.load(temp_wav(base64.b64decode(data["audio_base64"])), temporary=True, autoplay=True)
 
         def failed(message: str) -> None:
             self.s2st_button.set_sensitive(True)
@@ -694,14 +652,14 @@ class ToolsWindow(Adw.Window):
         if not text:
             self.toast(_("Escribe un texto para sintetizar."))
             return
-        language, speaker = self.code_of(self.tts_lang), int(self.tts_speaker.get_value())
-        payload = {"text": text, "target_lang": language, "speaker_id": speaker}
+        row = self.tts_lang
+        payload = {"text": text, "target_lang": self.code_of(row)}
         self.tts_button.set_sensitive(False)
         self.tts_status.set_text(_("Generando voz…"))
 
         def done(result) -> None:
             self.tts_button.set_sensitive(True)
-            self.tts_status.set_text(_("Voz lista en {0} · voz {1} · {2} ms", language, speaker,
+            self.tts_status.set_text(_("Voz lista en {0} · {1} ms", self.labels[row.get_selected()],
                                        result[1].get("X-Latency-Ms", "—")))
             self.tts_player.load(temp_wav(result[0]), temporary=True, autoplay=True)
 

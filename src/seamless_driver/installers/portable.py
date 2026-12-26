@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Instala Seamless Driver en Windows o macOS dentro de esta misma carpeta.
 
-    python install_portable.py [--skip-local]
+    python src/seamless_driver/installers/portable.py [--languages spa,eng,fra] [--engines …]
 
 En Linux usa ./install.sh.
 """
@@ -80,27 +80,28 @@ def mac_shortcuts(launcher: Path, home: Path) -> Path:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--skip-local", action="store_true",
-                        help="sin motor local; solo servidores de voz")
+    parser.add_argument("--skip-models", action="store_true", help="no descarga ni cambia los modelos")
+    parser.add_argument("--languages", default="spa,eng", help="idiomas separados por comas (por defecto spa,eng)")
+    parser.add_argument("--engines", help="motores separados por comas (por defecto todos)")
     args = parser.parse_args()
     if sys.platform.startswith("linux"):
         parser.error("en Linux usa ./install.sh")
-    if not args.skip_local and not (3, 11) <= sys.version_info[:2] <= (3, 13):
-        parser.error("el motor local necesita Python 3.11, 3.12 o 3.13")
+    if not (3, 11) <= sys.version_info[:2] <= (3, 13):
+        parser.error("los motores locales necesitan Python 3.11, 3.12 o 3.13")
     env = ROOT / "venv"
     python = venv_python(env)
     if not python.is_file():
         venv.create(env, with_pip=True)
-    requirements = ["requirements/portable.txt"]
-    if not args.skip_local:
-        requirements.append("requirements/local.txt")
     command = [str(python), "-m", "pip", "install"]
-    for name in requirements:
+    for name in ("requirements/portable.txt", "requirements/local.txt"):
         command += ["-r", str(ROOT / name)]
     subprocess.run(command, check=True)
-    if not args.skip_local:
-        subprocess.run([str(python), str(PACKAGE / "installers" / "local_models.py"),
-                        "--dest", str(ROOT / "models")], check=True)
+    if not args.skip_models:
+        command = [str(python), str(PACKAGE / "installers" / "models.py"),
+                   "--dest", str(ROOT / "models"), "--languages", args.languages]
+        if args.engines:
+            command += ["--engines", args.engines]
+        subprocess.run(command, check=True)
 
     if os.name == "nt":
         launcher = ROOT / "seamless-driver.cmd"

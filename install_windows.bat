@@ -1,6 +1,6 @@
 @echo off
 rem Instalador de Seamless Driver para Windows. Doble clic, o desde la terminal:
-rem   install_windows.bat [--skip-local]
+rem   install_windows.bat [--languages spa,eng,fra] [--skip-models]
 setlocal
 cd /d "%~dp0"
 
@@ -10,7 +10,7 @@ for %%V in (3.12 3.13 3.11) do if not defined PY py -%%V -c "%CHECK%" >nul 2>&1 
 if not defined PY python -c "%CHECK%" >nul 2>&1 && set "PY=python"
 if not defined PY goto nopython
 
-echo Usando %PY%. La primera vez descarga varios cientos de MB; puede tardar.
+echo Usando %PY%. La primera vez descarga unos 3 GB de modelos; puede tardar.
 echo.
 %PY% src\seamless_driver\installers\portable.py %*
 if errorlevel 1 goto failed

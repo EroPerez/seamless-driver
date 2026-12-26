@@ -12,7 +12,6 @@ import unittest
 import urllib.error
 import urllib.request
 import wave
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
@@ -21,7 +20,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from seamless_driver.web import daemon as daemon_module  # noqa: E402
 from seamless_driver.audio.bridge import AudioBridge, PlaybackWorker, VadSegmenter, pcm16_rms, pcm16_to_wav  # noqa: E402
-from seamless_driver.core.client import ConfigStore, validate_config  # noqa: E402
+from seamless_driver.core.config import ConfigStore, validate_config  # noqa: E402
 from seamless_driver.audio.devices import (  # noqa: E402
     CALL_SINK,
     MIC_SINK,
@@ -348,8 +347,9 @@ class AudioBridgeTests(unittest.TestCase):
             FakeCaptureProc.instances = []
             with mock.patch("seamless_driver.audio.bridge.shutil.which", return_value="/bin/true"), mock.patch(
                 "seamless_driver.audio.bridge.subprocess.Popen", side_effect=FakeCaptureProc
-            ), mock.patch("seamless_driver.audio.bridge.local_pipeline.get_default_pipeline") as local:
-                bridge = AudioBridge(store, audio=FakeAudioForBridge())
+            ):
+                engine = mock.Mock()
+                bridge = AudioBridge(store, audio=FakeAudioForBridge(), pipeline=lambda: engine)
                 bridge.start()
                 self.assertTrue(bridge.running)
                 snapshot = bridge.snapshot()
@@ -362,7 +362,8 @@ class AudioBridgeTests(unittest.TestCase):
                     time.sleep(0.02)
                 self.assertGreaterEqual(len(FakeCaptureProc.instances), 2)
                 bridge.stop()
-                local.return_value.warmup.assert_called_once()
+                engine.check.assert_called_once()
+                engine.warmup.assert_called_once()
                 self.assertFalse(bridge.running)
                 stopped = bridge.snapshot()
                 self.assertFalse(stopped["running"])
@@ -477,40 +478,10 @@ class FakeDaemonAudio:
         return []
 
 
-class HealthHandler(BaseHTTPRequestHandler):
-    def log_message(self, fmt, *args):  # noqa: N802
-        return
-
-    def do_GET(self):  # noqa: N802
-        if self.path == "/health":
-            body = json.dumps(
-                {
-                    "status": "healthy",
-                    "model_loaded": True,
-                    "model_name": "seamless-m4t-v2-large",
-                    "version": "2.2.0",
-                }
-            ).encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-        else:
-            self.send_response(404)
-            self.end_headers()
-
-
 class DaemonApiTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.health_server = ThreadingHTTPServer(("127.0.0.1", 0), HealthHandler)
-        self.health_server.daemon_threads = True
-        threading.Thread(target=self.health_server.serve_forever, daemon=True).start()
         self.store = ConfigStore(Path(self.tmp.name) / "config.json")
-        self.store.update(
-            {"base_url": f"http://127.0.0.1:{self.health_server.server_port}"}
-        )
         self.audio = FakeDaemonAudio()
         self.bridge = FakeBridge()
         self.server = daemon_module.create_server(
@@ -526,8 +497,6 @@ class DaemonApiTests(unittest.TestCase):
     def tearDown(self):
         self.server.shutdown()
         self.server.server_close()
-        self.health_server.shutdown()
-        self.health_server.server_close()
         self.tmp.cleanup()
 
     def test_state_and_config_endpoints(self):
@@ -588,20 +557,11 @@ class DaemonApiTests(unittest.TestCase):
         self.assertEqual(body["bridge"]["turns"], [])
         self.assertIn("clear", self.bridge.actions)
 
-    def test_health_endpoint(self):
-        status, body = http_json(f"{self.base}/api/health")
-        self.assertEqual(status, 200)
-        self.assertTrue(body["ok"])
-        self.assertEqual(body["health"]["model_name"], "seamless-m4t-v2-large")
-        self.assertEqual(body["health"]["version"], "2.2.0")
-
-        status, body = http_json(
-            f"{self.base}/api/health",
-            method="POST",
-            payload={"base_url": "no-es-url"},
-        )
-        self.assertEqual(status, 400)
-        self.assertIn("base_url", body["error"])
+    def test_missing_models_are_explained(self):
+        with mock.patch.object(daemon_module.local_pipeline, "present", return_value=set()):
+            body = http_json(f"{self.base}/api/state")[1]
+        self.assertFalse(body["local"]["available"])
+        self.assertIn("Repite la instalación", body["local"]["message"])
 
 
 if __name__ == "__main__":
