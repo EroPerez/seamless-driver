@@ -262,8 +262,10 @@ class PlaybackWorker:
         on_error: Callable[[str, str], None],
         work_dir: Path,
         hold: Callable[[], bool] | None = None,
+        io: Any = audio_io,
     ) -> None:
         self.side = side
+        self.io = io
         self.hold = hold
         self._held_since: float | None = None
         self.device_provider = device_provider
@@ -379,7 +381,7 @@ class PlaybackWorker:
                 if self._stop_event.is_set() or generation != self._generation:
                     return
                 proc = subprocess.Popen(
-                    audio_io.file_command(str(path), device),
+                    self.io.file_command(str(path), device),
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     env=_clean_env(),
@@ -452,7 +454,7 @@ class StreamingPlaybackWorker(PlaybackWorker):
                     proc = None
                 if proc is None:
                     proc = subprocess.Popen(
-                        audio_io.playback_command(device, rate, channels),
+                        self.io.playback_command(device, rate, channels),
                         stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL, env=_clean_env(),
                     )
@@ -522,8 +524,10 @@ class AudioBridge:
         *,
         audio: VirtualAudioManager | None = None,
         pipeline: Callable[[], local_pipeline.LocalPipeline] = local_pipeline.get_default_pipeline,
+        io: Any = audio_io,  # órdenes de captura y reproducción; las medidas usan otras
     ) -> None:
         self.store = store
+        self.io = io
         self.audio = audio or create_audio_manager(store.get)
         self._pipeline = pipeline
         self._lock = threading.RLock()
@@ -662,6 +666,10 @@ class AudioBridge:
                 "uptime_s": round(time.monotonic() - self._started_at, 1) if running else 0,
             }
 
+    def live_pending(self) -> bool:
+        """Queda voz sin leer en modo simultáneo."""
+        return any(live.qsize() for live in self._live.values())
+
     def clear_turns(self) -> None:
         with self._lock:
             self._events.clear()
@@ -680,7 +688,7 @@ class AudioBridge:
             self._playing = {"a": False, "b": False}
             self._capture_procs = {"a": None, "b": None}
 
-        for binary in audio_io.required_binaries():
+        for binary in self.io.required_binaries():
             if shutil.which(binary) is None:
                 raise AudioBridgeError(
                     f"no se encontró '{binary}'; instala pulseaudio-utils"
@@ -714,6 +722,7 @@ class AudioBridge:
                     on_playing=self._set_playing,
                     on_error=self._set_side_error,
                     work_dir=self._work_dir,
+                    io=self.io,
                 ),
                 "b": playback_class(
                     "b",
@@ -722,6 +731,7 @@ class AudioBridge:
                     on_playing=self._set_playing,
                     on_error=self._set_side_error,
                     work_dir=self._work_dir,
+                    io=self.io,
                     hold=self._hold_remote,
                 ),
             }
@@ -831,7 +841,7 @@ class AudioBridge:
             if cfg.get("streaming", True) else int(cfg["max_utterance_ms"]),
             streaming=bool(cfg.get("streaming", True)),
         )
-        cmd = audio_io.capture_command(source, side, SAMPLE_RATE, CHANNELS)
+        cmd = self.io.capture_command(source, side, SAMPLE_RATE, CHANNELS)
         muted = self._muted.is_set if side == "a" else lambda: False
         while not stop_event.is_set():
             if muted():
