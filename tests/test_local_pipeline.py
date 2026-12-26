@@ -322,7 +322,7 @@ class BridgeCancellationTests(unittest.TestCase):
             playback.enqueue.assert_not_called()
             self.assertEqual(old_queue.unfinished_tasks, 0)
             self.assertEqual(bridge._processing["a"], 2)
-            self.assertEqual(bridge._last_error, "")
+            self.assertEqual(bridge.snapshot()["error"], "")
         finally:
             release.set()
             stop.set()

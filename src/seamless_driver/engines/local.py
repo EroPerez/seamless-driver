@@ -35,6 +35,13 @@ class LocalPipelineError(RuntimeError):
     """Un motor local no está instalado, no admite el idioma o ha fallado."""
 
 
+class NothingHeard(LocalPipelineError):
+    """El audio no tiene palabras: un ruido, una respiración o un golpe."""
+
+    def __init__(self) -> None:
+        super().__init__("No se reconoció ninguna palabra.")
+
+
 @dataclass
 class LocalTurn:
     """Resultado de un turno traducido."""
@@ -575,6 +582,8 @@ class LocalPipeline:
         if reply.get("asr"):  # Hex falló y se usó el otro motor
             chosen = {**chosen, "asr": str(reply["asr"])}
             warnings.append(f"No se pudo usar Hex: {reply.get('asr_problem') or ''}")
+        if reply.get("source_text") == "" and not partial:
+            raise NothingHeard()
         speech = self._audio(reply)
         if not speech and not emitted and reply.get("translated_text"):
             raise LocalPipelineError("El motor local devolvió audio vacío.")

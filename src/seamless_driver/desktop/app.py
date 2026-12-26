@@ -963,18 +963,19 @@ class SeamlessDesktopApp(Adw.Application):
         group.set_description(_(
             "Todos funcionan en este equipo. Si el elegido no admite un idioma, se usa otro que esté instalado."))
         self.engine_rows: dict[str, AutoComboRow] = {}
-        for layer, title in (("asr", _("Reconocimiento de voz")), ("mt", _("Traducción")), ("tts", _("Voz"))):
-            row = self._make_combo(title, "", [engine.name for engine in ENGINES[layer].values()])
-            row.connect("notify::selected", lambda *_args: self._render_choices())
-            self.engine_rows[layer] = row
-            group.add(row)
         self.hex_values = [""]
         self._hex_loading = False
         self._hex_loaded = False
         self.row_hex_model = self._make_combo(
             _("Modelo de Hex"), _("Solo se muestran los que ya has descargado en Hex."), [_("El elegido en Hex")])
         self.row_hex_model.set_visible(False)
-        group.add(self.row_hex_model)
+        for layer, title in (("asr", _("Reconocimiento de voz")), ("mt", _("Traducción")), ("tts", _("Voz"))):
+            row = self._make_combo(title, "", [engine.name for engine in ENGINES[layer].values()])
+            row.connect("notify::selected", lambda *_args: self._render_choices())
+            self.engine_rows[layer] = row
+            group.add(row)
+            if layer == "asr":
+                group.add(self.row_hex_model)
         self.row_vocabulary = Adw.EntryRow()
         self.row_vocabulary.set_title(_("Vocabulario para Whisper (nombres y marcas, separados por comas)"))
         self.row_vocabulary.connect("changed", self._on_setting_changed)
