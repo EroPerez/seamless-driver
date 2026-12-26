@@ -96,8 +96,10 @@ sistema; se puede fijar en **Ajustes → Interfaz** (`ui_language`: `auto`, `es`
 `en`). Los textos y los iconos de ambas versiones están en `src/seamless_driver/i18n.py`. Los mensajes
 de error que genera el servicio siguen en español.
 
-Los selectores autocompletan y muestran solo la mejor coincidencia: escribe el
-nombre o el código y pulsa Intro. Las flechas recorren las demás opciones.
+En la app GTK los selectores abren una lista con todas las opciones y la actual
+marcada; las listas largas, como los idiomas, incluyen un buscador por nombre o
+código. En la web autocompletan y muestran solo la mejor coincidencia: escribe y
+pulsa Intro; las flechas recorren las demás opciones.
 
 ## Si habláis a la vez
 
@@ -293,7 +295,7 @@ src/seamless_driver/
                static/       interfaz web
   desktop/     app.py        app GTK4 + libadwaita
                tools.py      conversación, texto y archivos de voz
-               combo.py      selector con autocompletado
+               combo.py      fila con lista desplegable y buscador
   installers/  modelos locales, XTTS y la instalación en Windows y macOS
   i18n.py      textos en inglés e iconos, para las dos interfaces
   paths.py     rutas del proyecto

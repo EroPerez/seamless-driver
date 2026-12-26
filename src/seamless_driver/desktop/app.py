@@ -36,7 +36,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 from seamless_driver.paths import PACKAGE, ROOT
 from seamless_driver import i18n
-from seamless_driver.desktop.combo import AutoComboRow
+from seamless_driver.desktop.combo import CSS as COMBO_CSS, AutoComboRow
 from seamless_driver.i18n import ICONS, UI_LANGUAGES, _
 from seamless_driver.core.client import (  # noqa: E402
     ConfigStore,
@@ -432,7 +432,7 @@ class SeamlessDesktopApp(Adw.Application):
     def _build_css(self) -> None:
         provider = Gtk.CssProvider()
         try:
-            provider.load_from_string(CSS)
+            provider.load_from_string(CSS + COMBO_CSS)
         except GLib.Error as exc:  # pragma: no cover - solo si el tema falla
             print(f"[seamless-driver] aviso CSS: {exc}", file=sys.stderr)
             return

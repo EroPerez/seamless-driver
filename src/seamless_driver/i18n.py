@@ -27,7 +27,7 @@ EN: dict[str, str] = {
         "Hands-free voice bridge for remote calls with SeamlessM4T. Translates the conversation both ways.",
     "Licencia MIT/X11. Tipografía Adwaita Sans (OFL) e iconos Adwaita de GNOME (LGPL-3.0 / CC BY-SA 3.0).":
         "MIT/X11 license. Adwaita Sans typeface (OFL) and GNOME Adwaita icons (LGPL-3.0 / CC BY-SA 3.0).",
-    "Cerrar": "Close",
+    "Cerrar": "Close", "Buscar…": "Search…", "Sin resultados": "No results",
     # llamada
     "Tú": "You", "Persona remota": "Remote person",
     "Tu micrófono físico → micrófono virtual de la llamada": "Your physical microphone → the call's virtual microphone",
