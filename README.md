@@ -592,8 +592,9 @@ NeuTTS Mini. Se instala con:
 ```
 
 Crea el entorno `venv-openvoice/`, separado porque sus dependencias chocan con las de
-los demás motores. Después se usa desde la terminal o con el servicio en marcha, que
-toma la grabación elegida en **Ajustes**:
+los demás motores. Después elige tu grabación en **Ajustes → Grabación de referencia** y
+activa **Leer con mi voz (OpenVoice)** en **Menú → Archivos y voz → Texto → voz**. También
+se puede usar desde la terminal o con la API, que toma la misma grabación:
 
 ```sh
 python3 src/seamless_driver/cli.py clone "Hola a todos" --reference mi-voz.mp3 --lang spa -o clon.wav
