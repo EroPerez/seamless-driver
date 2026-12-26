@@ -48,6 +48,20 @@ class LocalTurn:
     carry: str = ""  # texto reconocido que espera al siguiente fragmento
 
 
+@dataclass
+class LiveStep:
+    """Avance de la traducción simultánea de una frase."""
+
+    source_text: str = ""  # lo oído hasta ahora
+    translated_text: str = ""  # lo ya pronunciado
+    closed: bool = False  # la frase terminó
+    more: bool = False  # tras cerrarla queda otra en el mismo audio
+    cut_s: float = 0.0  # segundos de audio que ya no hacen falta
+    state: dict[str, Any] | None = None
+    engines: str = ""
+    warnings: list[str] = field(default_factory=list)
+
+
 def venv_python(env: Path) -> Path:
     """Intérprete de un entorno virtual en cualquier sistema."""
     return env / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
@@ -123,6 +137,14 @@ def plan(cfg: dict[str, Any], source: str, target: str, layers: tuple[str, ...] 
 
 def engine_names(chosen: dict[str, str]) -> str:
     return " · ".join(ENGINES[layer][chosen[layer]].name for layer in LAYERS if layer in chosen)
+
+
+def simultaneous_ready(cfg: dict[str, Any], source: str, target: str) -> bool:
+    """El modo simultáneo relee la frase sin parar: solo Parakeet es bastante rápido."""
+    try:
+        return plan(cfg, source, target)["asr"] == "parakeet"
+    except LocalPipelineError:
+        return False
 
 
 def clone_problem(cfg: dict[str, Any], target: str) -> str:
@@ -443,22 +465,12 @@ class LocalPipeline:
         except ValueError as exc:
             raise LocalPipelineError("El motor local devolvió audio inválido.") from exc
 
-    def converse(self, audio: bytes, *, source_lang: str, target_lang: str, cfg: dict[str, Any],
-                 clone: bool = False, on_audio=None, timeout: float = TURN_TIMEOUT,
-                 prefix: str = "", partial: bool = False, speed: float = 1.0) -> LocalTurn:
-        """Voz a voz: reconoce, traduce y pronuncia. ``clone`` imita la voz del usuario.
+    def _voiced(self, request: dict[str, Any], chosen: dict[str, str], *, cfg: dict[str, Any], target_lang: str,
+                clone: bool, on_audio, timeout: float) -> tuple[dict[str, Any], list[str], dict[str, str], bool]:
+        """Envía una petición que acaba en voz, imitando la del usuario si se pide y se puede.
 
-        Con ``partial`` la frase continúa en otro fragmento: solo se traduce lo que
-        ya está completo y el resto vuelve en ``carry``, para pasarlo como ``prefix``.
+        Devuelve la respuesta, los avisos, los motores usados y si ya se entregó audio.
         """
-        if not audio and not prefix:
-            raise LocalPipelineError("El audio está vacío.")
-        chosen = plan(cfg, source_lang, target_lang)
-        request = {
-            "cmd": "converse", "audio_base64": base64.b64encode(audio).decode("ascii"),
-            "vocabulary": cfg["vocabulary"], "voice": voice_for(cfg, target_lang),
-            "stream": on_audio is not None, "prefix": prefix, "partial": partial, "speed": speed, **chosen,
-        }
         emitted = False
 
         def emit(chunk: bytes) -> None:
@@ -475,20 +487,51 @@ class LocalPipeline:
             else:
                 profile = clone_profile(cfg)
         send = {"timeout": timeout, "on_audio": emit if on_audio is not None else None}
-        started = time.monotonic()
-        try:
-            if profile:
-                chosen = {**chosen, "tts": "neutts"}
+        if profile:
+            try:
                 reply = self._request({**request, "tts": "neutts", "clone": profile}, **send)
-            else:
-                reply = self._request(request, **send)
-        except LocalPipelineError as exc:
-            if not profile or emitted:
-                raise
-            # Un fallo al imitar la voz no pierde el turno.
-            warnings.append(f"No se pudo usar tu voz: {exc}")
-            chosen = plan(cfg, source_lang, target_lang)
-            reply = self._request(request, **send)
+                return reply, warnings, {**chosen, "tts": "neutts"}, emitted
+            except LocalPipelineError as exc:
+                if emitted:
+                    raise
+                # Un fallo al imitar la voz no pierde el turno.
+                warnings.append(f"No se pudo usar tu voz: {exc}")
+        return self._request(request, **send), warnings, chosen, emitted
+
+    def follow(self, audio: bytes, *, source_lang: str, target_lang: str, cfg: dict[str, Any],
+               state: dict[str, Any] | None, final: bool, min_words: int, on_audio, clone: bool = False,
+               speed: float = 1.0, timeout: float = TURN_TIMEOUT) -> LiveStep:
+        """Traducción simultánea: ``audio`` es toda la frase abierta, que aún puede crecer."""
+        chosen = plan(cfg, source_lang, target_lang)
+        request = {"cmd": "follow", "audio_base64": base64.b64encode(audio).decode("ascii"),
+                   "voice": voice_for(cfg, target_lang), "state": state, "final": final,
+                   "min_words": min_words, "speed": speed, **chosen}
+        reply, warnings, chosen, _emitted = self._voiced(
+            request, chosen, cfg=cfg, target_lang=target_lang, clone=clone, on_audio=on_audio, timeout=timeout)
+        return LiveStep(
+            source_text=str(reply.get("source_text") or ""), translated_text=str(reply.get("translated_text") or ""),
+            closed=bool(reply.get("closed")), more=bool(reply.get("more")), cut_s=float(reply.get("cut_s") or 0),
+            state=reply.get("state"), engines=engine_names(chosen), warnings=warnings)
+
+    def converse(self, audio: bytes, *, source_lang: str, target_lang: str, cfg: dict[str, Any],
+                 clone: bool = False, on_audio=None, timeout: float = TURN_TIMEOUT,
+                 prefix: str = "", partial: bool = False, speed: float = 1.0) -> LocalTurn:
+        """Voz a voz: reconoce, traduce y pronuncia. ``clone`` imita la voz del usuario.
+
+        Con ``partial`` la frase continúa en otro fragmento: solo se traduce lo que
+        ya está completo y el resto vuelve en ``carry``, para pasarlo como ``prefix``.
+        """
+        if not audio and not prefix:
+            raise LocalPipelineError("El audio está vacío.")
+        chosen = plan(cfg, source_lang, target_lang)
+        request = {
+            "cmd": "converse", "audio_base64": base64.b64encode(audio).decode("ascii"),
+            "vocabulary": cfg["vocabulary"], "voice": voice_for(cfg, target_lang),
+            "stream": on_audio is not None, "prefix": prefix, "partial": partial, "speed": speed, **chosen,
+        }
+        started = time.monotonic()
+        reply, warnings, chosen, emitted = self._voiced(
+            request, chosen, cfg=cfg, target_lang=target_lang, clone=clone, on_audio=on_audio, timeout=timeout)
         speech = self._audio(reply)
         if not speech and not emitted and reply.get("translated_text"):
             raise LocalPipelineError("El motor local devolvió audio vacío.")

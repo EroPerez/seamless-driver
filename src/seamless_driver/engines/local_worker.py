@@ -35,7 +35,7 @@ import wave
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-from seamless_driver.engines import catalog
+from seamless_driver.engines import catalog, simultaneous
 
 # Las librerías pueden escribir avisos en stdout; el original se reserva para
 # el protocolo JSON.
@@ -195,6 +195,14 @@ class ArgosPackage:
         skip = len(self.prefix or ())
         return [self.decode(item.hypotheses[0][skip:]) for item in output]
 
+    def continue_from(self, sentence: str, spoken: str) -> str:
+        """Traduce la frase entera empezando por lo que ya se ha dicho."""
+        start = [*(self.prefix or ()), *(self.encode(spoken) if spoken else ())]
+        output = self.translator.translate_batch(
+            [self.encode(sentence)], target_prefix=[start] if start else None,
+            replace_unknowns=True, beam_size=2, length_penalty=0.2, max_decoding_length=512)
+        return self.decode(output[0].hypotheses[0][len(self.prefix or ()):])
+
 
 class OpusModel:
     def __init__(self, folder: Path) -> None:
@@ -211,6 +219,14 @@ class OpusModel:
             [self.source.encode(sentence, out_type=str) for sentence in sentences],
             beam_size=2, max_decoding_length=512)
         return [self.target.decode(item.hypotheses[0]).strip() for item in output]
+
+    def continue_from(self, sentence: str, spoken: str) -> str:
+        """Traduce la frase entera empezando por lo que ya se ha dicho."""
+        output = self.translator.translate_batch(
+            [self.source.encode(sentence, out_type=str)],
+            target_prefix=[self.target.encode(spoken, out_type=str)] if spoken else None,
+            beam_size=2, max_decoding_length=512)
+        return self.target.decode(output[0].hypotheses[0]).strip()
 
 
 class LocalModels:
@@ -290,6 +306,18 @@ class LocalModels:
         for item in get_speech_timestamps(samples, VadOptions(max_speech_duration_s=25)):
             yield samples[item["start"]:item["end"]]
 
+    def listen(self, audio: bytes) -> tuple[list[str], list[float], float]:
+        """Palabras de una frase abierta, cuándo empieza cada una y duración del audio."""
+        samples = wav_to_float32(audio)
+        try:
+            heard = self._recognizer("parakeet").with_timestamps().recognize(samples, sample_rate=RATE)
+        except WorkerError:
+            raise
+        except Exception as exc:
+            raise WorkerError(f"Error en el reconocimiento de voz: {exc}") from exc
+        words, times = simultaneous.words_with_times(heard.tokens or [], heard.timestamps or [])
+        return words, times, len(samples) / RATE
+
     # -- traducción -----------------------------------------------------------
 
     def _translators(self, engine: str, source: str, target: str) -> list[Any]:
@@ -315,6 +343,18 @@ class LocalModels:
         if not translated:
             raise WorkerError("La traducción devolvió un texto vacío.")
         return translated
+
+    def translate_open(self, text: str, spoken: list[str], source: str, target: str, engine: str) -> list[str]:
+        """Traduce una frase sin terminar, respetando las palabras ya dichas."""
+        if source == target:
+            return text.split()
+        *bridges, last = self._translators(engine, source, target)
+        try:
+            for model in bridges:
+                text = " ".join(model.translate([text]))
+            return last.continue_from(text, " ".join(spoken)).split()
+        except Exception as exc:
+            raise WorkerError(f"Error traduciendo: {exc}") from exc
 
     # -- texto a voz ----------------------------------------------------------
 
@@ -425,6 +465,9 @@ class LocalWorker:
             self.models._translators(mt, source, target)
             self.models._neutts() if tts == "neutts" else self.models._piper(target)
             return {**result, "loaded": self.models.loaded}
+        if command == "follow":
+            return {**result, **self._follow(request, source, target, mt, tts),
+                    "latency_ms": round((time.monotonic() - started) * 1000)}
         if command not in ("transcribe", "translate", "synthesize", "converse"):
             raise WorkerError(f"Comando desconocido: {command or 'vacío'}")
 
@@ -447,14 +490,28 @@ class LocalWorker:
             result["translated_text"] = text
         if command in ("synthesize", "converse"):
             streaming = bool(request.get("stream"))
-            audio = self.models.synthesize(
-                text, target, tts, str(request.get("voice") or ""), request.get("clone"),
-                speed=float(request.get("speed") or 1),
-                on_audio=(lambda chunk: _write_response(
-                    {"ok": True, "event": "audio", "audio_base64": _encode(chunk)})) if streaming else None)
+            audio = self._speak(request, text, target, tts, streaming)
             result["audio_base64"] = "" if streaming else _encode(audio)
         result["latency_ms"] = round((time.monotonic() - started) * 1000)
         return result
+
+    def _speak(self, request: dict[str, Any], text: str, target: str, tts: str, streaming: bool) -> bytes:
+        return self.models.synthesize(
+            text, target, tts, str(request.get("voice") or ""), request.get("clone"),
+            speed=float(request.get("speed") or 1),
+            on_audio=(lambda chunk: _write_response(
+                {"ok": True, "event": "audio", "audio_base64": _encode(chunk)})) if streaming else None)
+
+    def _follow(self, request: dict[str, Any], source: str, target: str, mt: str, tts: str) -> dict[str, Any]:
+        """Un paso de la traducción simultánea; el estado viaja en cada petición."""
+        words, times, seconds = self.models.listen(_decode(request))
+        step = simultaneous.advance(
+            words, times, seconds, request.get("state"), final=bool(request.get("final")),
+            min_words=int(request.get("min_words") or 1),
+            translate=lambda text, spoken: self.models.translate_open(text, spoken, source, target, mt))
+        if simultaneous.bare(step["say"]):
+            self._speak(request, step["say"], target, tts, True)
+        return step
 
 
 def _write_response(payload: dict[str, Any]) -> None:

@@ -125,6 +125,9 @@ EN: dict[str, str] = {
     "Puente de audio y detección de voz": "Audio bridge and voice detection",
     "Los cambios de dispositivos y VAD se aplican al reiniciar el puente.": "Device and VAD changes apply when the bridge restarts.",
     "Traducción por fragmentos": "Chunked translation",
+    "Modo simultáneo": "Simultaneous mode", "En curso…": "In progress…",
+    "Traduce mientras se habla, sin esperar al final de la frase. Usa bastante más procesador y necesita Parakeet.":
+        "Translates while someone is speaking, without waiting for the end of the sentence. Uses considerably more CPU and needs Parakeet.",
     "Duración máxima del fragmento": "Maximum chunk length",
     "Milisegundos. Fragmentos cortos responden antes, pero pierden contexto.": "Milliseconds. Short chunks answer sooner but lose context.",
     "Pausa entre fragmentos": "Pause between chunks",
@@ -312,7 +315,7 @@ ICONS: dict[str, str] = {
     "Ventana flotante de subtítulos": "focus-windows",
     "Idioma del lado A (tú)": "avatar-default", "Idioma del lado B (persona remota)": "system-users",
     "Voz del lado A": "audio-speakers", "Voz del lado B": "audio-speakers",
-    "Traducción por fragmentos": "view-list", "Duración máxima del fragmento": "preferences-system-time",
+    "Traducción por fragmentos": "view-list", "Modo simultáneo": "power-profile-performance", "Duración máxima del fragmento": "preferences-system-time",
     "Pausa entre fragmentos": "media-playback-pause", "Usar mi voz al traducir hacia la llamada": "avatar-default",
     "Grabación de referencia": "media-record", "Si habláis a la vez": "system-users",
     "Micrófono físico": "audio-input-microphone", "Auriculares o altavoz de salida": "audio-headphones",
