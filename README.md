@@ -31,6 +31,7 @@ Se eligen en **Ajustes → Motores**:
 | | **Argos Translate** | todos; entre dos que no son inglés, pasa por el inglés | 80–270 MB por sentido |
 | Texto a voz | **Piper** (por defecto) | todos menos el japonés, una voz por idioma | 20–80 MB por voz |
 | | **NeuTTS Mini** | 9 (es, en, fr, de, it, pt, zh, ja, ko), varias voces; puede imitar la tuya | 120 MB |
+| Mejora de la frase | **Qwen2.5 1.5B** (opcional) | español e inglés, sin traducir | 1,5 GB |
 
 Si el motor elegido no admite un idioma, se usa otro que esté instalado. En
 **Sistema → Motores locales** se ve cuáles están en uso.
@@ -152,7 +153,7 @@ oye la traducción y la pausa una y otra vez.
   `pactl`, `parec`, `paplay` del paquete `pulseaudio-utils`.
 - Python 3 con `python3-gobject`, GTK4 y libadwaita.
 - Python 3.12 con `venv` para el motor local (también se admiten 3.11/3.13).
-- Unos 4 GB de disco con todos los motores (español e inglés), y 4 GB de memoria
+- Unos 6 GB de disco con todos los motores (español e inglés), y 4 GB de memoria
   libres si los usas a la vez.
 
 En Fedora:
@@ -184,7 +185,7 @@ Desde este directorio, sin necesidad de root:
 
 El instalador copia la app, el icono y el lanzador para el usuario actual, crea
 un entorno Python privado y descarga los modelos. Por defecto instala todos los
-motores para español e inglés: unos **3 GB**. Se puede elegir:
+motores para español e inglés: unos **4,5 GB**. Se puede elegir:
 
 ```sh
 ./install.sh --languages spa,eng,fra,deu            # más idiomas
@@ -368,9 +369,11 @@ de servidores de versiones anteriores se ignoran.
 | `vocabulary` | vacío | nombres y marcas para Whisper, separados por comas |
 | `language_a` / `language_b` | `spa` / `eng` | idiomas de los lados A (tú) y B (persona remota) |
 | `voice_a` / `voice_b` | vacío | voz de NeuTTS Mini para lo que oye cada lado (vacío = la del idioma) |
+| `improve` | `false` | con el mismo idioma en los dos lados, corrige y reformula lo que dices |
 | `voice_clone` | `false` | usar tu voz en lo que oye la persona remota |
 | `voice_reference` / `voice_transcript` | vacío | WAV con tu voz y su texto exacto |
 | `streaming` | `true` | puente de escritorio por fragmentos con salida PCM persistente |
+| `simultaneous` | `false` | traduce mientras se habla; tiene prioridad sobre `streaming` y necesita Parakeet |
 | `stream_chunk_ms` | `4000` | máximo por fragmento continuo (1500–10000 ms) |
 | `stream_silence_ms` | `400` | pausa que cierra un fragmento (200–1000 ms) |
 | `subtitles` | `true` | mostrar el texto de cada turno |
@@ -485,6 +488,49 @@ audio **encolado**; no mide el instante físicamente audible ni incluye la
 captura o el silencio anterior. El reconocimiento trabaja con fragmentos completos,
 sin hipótesis parciales revisables. Si prima la calidad, aumenta la duración máxima
 del fragmento. La app web conserva su flujo por turnos.
+
+## Modo simultáneo
+
+**Ajustes → Puente de audio y detección de voz → Modo simultáneo** traduce mientras
+se habla, sin esperar a que acabe la frase, y muestra en el historial y en los
+subtítulos lo que va oyendo. Está desactivado de serie; reinicia el puente al cambiarlo.
+
+- **Cómo decide:** cada 0,6 s vuelve a reconocer la frase abierta. Pronuncia lo que
+  dos lecturas y dos traducciones seguidas dan por igual, en grupos de al menos tres palabras.
+- **Lo ya dicho no se corrige:** si la frase cambia de rumbo, la traducción sigue
+  desde ahí y puede sonar menos natural que por fragmentos.
+- **Requisitos:** necesita Parakeet y un idioma que admita. Si un lado no lo cumple,
+  ese lado se traduce por fragmentos y el historial lo avisa.
+- **Procesador:** usa bastante más que los otros modos. Si el equipo no da abasto,
+  el historial lo avisa.
+- **Pausas:** «Pausa entre fragmentos» decide cuándo acaba una intervención. La
+  duración máxima del fragmento no se aplica.
+
+Desde que se empieza a hablar hasta la primera voz traducida, en 4 núcleos sin GPU:
+
+| Audio | Por fragmentos | Simultáneo |
+|---|---|---|
+| Voz sintética, español → inglés | 6,7 s | 3,5 s |
+| Voz sintética, inglés → español | 6,6 s | 2,8 s |
+| Grabación real, español → inglés | 8,0 s | 5,7 s |
+| La misma, con los dos lados hablando a la vez | 7,9 s | 6,4 s |
+
+## Mejorar lo que dices
+
+Con el mismo idioma en los dos lados (español o inglés) no hay nada que traducir. Si
+activas **Ajustes → Idiomas y voces → Mejorar lo que digo**, la app corrige la
+gramática, quita muletillas y reformula la frase antes de decirla. El historial
+muestra lo que dijiste y lo que se dijo.
+
+- **Solo cambia lo que dices tú**, no lo que dice la persona remota.
+- **Necesita la frase entera:** la voz mejorada empieza cuando la terminas. Con el
+  modo simultáneo reconoce el final de cada frase sin esperar a que hagas una pausa.
+- **Modelo:** Qwen2.5 1.5B (Apache 2.0), en este equipo y sin conexión. Ocupa
+  1,5 GB y otro tanto de memoria. Se instala repitiendo la instalación; para no
+  instalarlo, quita `qwen` de `--engines`.
+- **Puede equivocarse:** es un modelo pequeño y a veces cambia un matiz («esperamos
+  tener» por «tendremos»). Si la respuesta añade cifras, contesta a la pregunta o
+  tiene una longitud sospechosa, se dice tu frase original sin las muletillas.
 
 ## Apagar el micrófono
 

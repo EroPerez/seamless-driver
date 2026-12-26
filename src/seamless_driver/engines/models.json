@@ -1838,5 +1838,39 @@
     "sha256": "4dd547c24816a335e7b0b2e63376a8f1b3cbfc671eda5ab808dd44fdadaa8791"
    }
   ]
+ },
+ "qwen": {
+  "files": [
+   {
+    "path": "qwen/README.md",
+    "url": "https://huggingface.co/jncraton/Qwen2.5-1.5B-Instruct-ct2-int8/resolve/55bb006d27f0b32c8b872a49fecc1d27b5071276/README.md",
+    "sha256": "5a87ee27c33ac0b868ddff071d312fced510424bae03189c2dbee652e4182aba",
+    "size": 5111
+   },
+   {
+    "path": "qwen/config.json",
+    "url": "https://huggingface.co/jncraton/Qwen2.5-1.5B-Instruct-ct2-int8/resolve/55bb006d27f0b32c8b872a49fecc1d27b5071276/config.json",
+    "sha256": "3361b85af004d8990d67a351aded9c60c3ef30bcd386a809b0c1dd80f93198ef",
+    "size": 147
+   },
+   {
+    "path": "qwen/model.bin",
+    "url": "https://huggingface.co/jncraton/Qwen2.5-1.5B-Instruct-ct2-int8/resolve/55bb006d27f0b32c8b872a49fecc1d27b5071276/model.bin",
+    "sha256": "b04ba4563ce464a32e3a8804aa838d87cb97c081a297e5c818572b67590b6dd2",
+    "size": 1547075575
+   },
+   {
+    "path": "qwen/tokenizer.json",
+    "url": "https://huggingface.co/jncraton/Qwen2.5-1.5B-Instruct-ct2-int8/resolve/55bb006d27f0b32c8b872a49fecc1d27b5071276/tokenizer.json",
+    "sha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+    "size": 7031645
+   },
+   {
+    "path": "qwen/vocabulary.json",
+    "url": "https://huggingface.co/jncraton/Qwen2.5-1.5B-Instruct-ct2-int8/resolve/55bb006d27f0b32c8b872a49fecc1d27b5071276/vocabulary.json",
+    "sha256": "86d80735045c11810faacc209414fa28d8f2cc16ba00efccf83bc65820a0e27b",
+    "size": 3861164
+   }
+  ]
  }
 }

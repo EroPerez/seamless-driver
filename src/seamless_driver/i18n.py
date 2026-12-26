@@ -124,7 +124,13 @@ EN: dict[str, str] = {
     "Voz del lado A": "Side A voice", "Voz del lado B": "Side B voice",
     "Puente de audio y detección de voz": "Audio bridge and voice detection",
     "Los cambios de dispositivos y VAD se aplican al reiniciar el puente.": "Device and VAD changes apply when the bridge restarts.",
+    "Mejorar lo que digo": "Improve what I say",
+    "Con el mismo idioma en los dos lados, corrige errores y muletillas y reformula la frase antes de decirla. Solo en español e inglés.":
+        "With the same language on both sides, fixes mistakes and filler words and rephrases the sentence before saying it. Spanish and English only.",
     "Traducción por fragmentos": "Chunked translation",
+    "Modo simultáneo": "Simultaneous mode", "En curso…": "In progress…",
+    "Traduce mientras se habla, sin esperar al final de la frase. Usa bastante más procesador y necesita Parakeet.":
+        "Translates while someone is speaking, without waiting for the end of the sentence. Uses considerably more CPU and needs Parakeet.",
     "Duración máxima del fragmento": "Maximum chunk length",
     "Milisegundos. Fragmentos cortos responden antes, pero pierden contexto.": "Milliseconds. Short chunks answer sooner but lose context.",
     "Pausa entre fragmentos": "Pause between chunks",
@@ -138,6 +144,19 @@ EN: dict[str, str] = {
     "Oye el texto de tu grabación traducido, tal como lo oirá la otra persona.": "Hear the text of your recording translated, just as the other person will hear it.",
     "Preparando tu voz…": "Preparing your voice…",
     "No se usa tu voz: {0}": "Your voice is not used: {0}",
+    "NeuTTS Mini no admite este idioma: {0}": "NeuTTS Mini does not support this language: {0}",
+    "Selecciona un archivo WAV con tu voz en Ajustes.": "Choose a WAV file with your voice in Settings.",
+    "El archivo no es un WAV PCM válido.": "The file is not a valid PCM WAV.",
+    "La grabación debe durar entre 3 y 20 segundos (mejor, de 5 a 8).": "The recording must last between 3 and 20 seconds (5 to 8 is best).",
+    "No se usó tu voz: {0}": "Your voice was not used: {0}",
+    "No se pudo usar tu voz: {0}": "Your voice could not be used: {0}",
+    "No se mejora lo que dices: {0}": "What you say is not being improved: {0}",
+    "solo se puede en español e inglés.": "only Spanish and English are supported.",
+    "falta su modelo; repite la instalación para descargarlo.": "its model is missing; run the installation again to download it.",
+    "El modo simultáneo necesita Parakeet y un idioma que admita; este lado se traduce por fragmentos.":
+        "Simultaneous mode needs Parakeet and a language it supports; this side is translated in chunks.",
+    "El equipo no da abasto en modo simultáneo. Prueba la traducción por fragmentos.":
+        "This computer cannot keep up in simultaneous mode. Try chunked translation.",
     "La persona remota oye tu voz imitada.": "The remote person hears an imitation of your voice.",
     "La persona remota oye una voz estándar. Para que oiga la tuya, actívala en Ajustes → Idiomas y voces.": "The remote person hears a standard voice. To let them hear yours, turn it on in Settings → Languages and voices.",
     "falta la grabación de referencia.": "the reference recording is missing.",
@@ -312,7 +331,7 @@ ICONS: dict[str, str] = {
     "Ventana flotante de subtítulos": "focus-windows",
     "Idioma del lado A (tú)": "avatar-default", "Idioma del lado B (persona remota)": "system-users",
     "Voz del lado A": "audio-speakers", "Voz del lado B": "audio-speakers",
-    "Traducción por fragmentos": "view-list", "Duración máxima del fragmento": "preferences-system-time",
+    "Mejorar lo que digo": "document-edit", "Traducción por fragmentos": "view-list", "Modo simultáneo": "power-profile-performance", "Duración máxima del fragmento": "preferences-system-time",
     "Pausa entre fragmentos": "media-playback-pause", "Usar mi voz al traducir hacia la llamada": "avatar-default",
     "Grabación de referencia": "media-record", "Si habláis a la vez": "system-users",
     "Micrófono físico": "audio-input-microphone", "Auriculares o altavoz de salida": "audio-headphones",
@@ -357,6 +376,14 @@ def current() -> str:
 def _(text: str, *values: object) -> str:
     result = EN.get(text, text) if _language == "en" else text
     return result.format(*values) if values else result
+
+
+def notice(text: str) -> str:
+    """Traduce un aviso del servicio: la frase entera o «encabezado: motivo»."""
+    if text in EN or ": " not in text:
+        return _(text)
+    head, reason = text.split(": ", 1)
+    return _(head + ": {0}", notice(reason))
 
 
 def _fold(text: str) -> str:
