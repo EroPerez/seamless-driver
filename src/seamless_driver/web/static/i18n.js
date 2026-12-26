@@ -14,6 +14,12 @@
     return values.length ? result.replace(/\{(\d+)\}/g, (_, i) => values[i]) : result;
   }
 
+  // Avisos del servicio: la frase entera o «encabezado: motivo» (igual que notice en Python).
+  function notice(text) {
+    const cut = text.indexOf(": ");
+    return en[text] || cut < 0 ? t(text) : t(`${text.slice(0, cut)}: {0}`, t(text.slice(cut + 2)));
+  }
+
   // Traduce el HTML fijo de la página.
   function translate(root) {
     if (lang === "es") return;
@@ -59,7 +65,7 @@
   }
 
   window.I18n = {
-    lang, t, resolve,
+    lang, t, notice, resolve,
     decimal: lang === "es" ? "," : ".",
     apply(root) { translate(root); decorate(root); },
     decorate,

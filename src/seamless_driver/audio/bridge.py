@@ -29,7 +29,7 @@ import uuid
 import wave
 from array import array
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
@@ -64,7 +64,14 @@ LIVE_TAKE_S = 6.0
 LIVE_WORDS = 3
 LIVE_WORDS_AHEAD = 7
 LIVE_AHEAD_S = 1.5
+LIVE_OPEN_S = 25.0  # una frase abierta se cierra aquí aunque no se entienda
+LIVE_QUEUE_S = 60.0  # audio sin leer que se guarda; si hay más, se pierde lo más antiguo
 LIVE_LATE_S = 8.0  # audio sin leer con el que se avisa de que el equipo no da abasto
+
+
+LIVE_LATE = "El equipo no da abasto en modo simultáneo. Prueba la traducción por fragmentos."
+LIVE_FALLBACK = ("El modo simultáneo necesita Parakeet y un idioma que admita; "
+                 "este lado se traduce por fragmentos.")
 
 
 class AudioBridgeError(RuntimeError):
@@ -501,6 +508,7 @@ class _LiveTurn:
     audio: bytes = b""
     state: dict[str, Any] | None = None
     event_id: int | None = None
+    cfg: dict[str, Any] = field(default_factory=dict)  # ajustes con los que empezó
     began: float = 0.0  # cuándo se empezó a decir
     latency_ms: int | None = None  # desde entonces hasta la primera voz traducida
 
@@ -694,10 +702,9 @@ class AudioBridge:
             self._job_queue = queue.Queue(maxsize=MAX_PENDING_JOBS)
             self._remote_queue = queue.Queue(maxsize=MAX_PENDING_JOBS)
             languages = {"a": (cfg["language_a"], cfg["language_b"]), "b": (cfg["language_b"], cfg["language_a"])}
-            self._live = {side: queue.Queue() for side, pair in languages.items()
+            self._live = {side: queue.Queue(maxsize=int(LIVE_QUEUE_S * 1000 / FRAME_MS)) for side, pair in languages.items()
                           if cfg["simultaneous"] and local_pipeline.simultaneous_ready(cfg, *pair)}
-            self._live_notice = ("El modo simultáneo necesita Parakeet y un idioma que admita; "
-                                 "este lado se traduce por fragmentos.") if cfg["simultaneous"] else ""
+            self._live_notice = LIVE_FALLBACK if cfg["simultaneous"] else ""
             playback_class = StreamingPlaybackWorker if cfg["streaming"] or self._live else PlaybackWorker
             self._work_dir.mkdir(parents=True, exist_ok=True)
             self._playbacks = {
@@ -863,7 +870,7 @@ class AudioBridge:
                     else:
                         fresh, ended = segmenter.follow(frame, rms)
                         if fresh or ended:
-                            live.put((self._epochs[side], fresh, ended, time.monotonic()))
+                            self._put_live(side, live, fresh, ended)
                     with self._lock:
                         self._capturing[side] = segmenter.capturing
                         if side == "a":
@@ -880,7 +887,7 @@ class AudioBridge:
                 if muted():  # lo dicho antes de silenciar se traduce
                     utterance = segmenter.flush()
                     if utterance is not None and live is not None:
-                        live.put((self._epochs[side], b"", True, time.monotonic()))
+                        self._put_live(side, live, b"", True)
                     elif utterance is not None:
                         self._submit(side, utterance, False, stop_event)
             except FileNotFoundError:
@@ -1046,32 +1053,47 @@ class AudioBridge:
 
     # -- modo simultáneo ------------------------------------------------------
 
+    def _put_live(self, side: str, live: queue.Queue, fresh: bytes, ended: bool) -> None:
+        item = (self._epochs[side], fresh, ended, time.monotonic())
+        while True:
+            try:
+                return live.put_nowait(item)
+            except queue.Full:
+                try:
+                    live.get_nowait()
+                except queue.Empty:
+                    pass
+
     def _follow_loop(self, stop_event: threading.Event, side: str, live: queue.Queue) -> None:
         """Relee la frase abierta mientras crece y pronuncia lo que ya es seguro."""
         turn = _LiveTurn()
-        fresh, ended, epoch, heard_at = b"", False, self._epochs[side], 0.0
+        fresh, epoch, held = b"", self._epochs[side], None
         while not stop_event.is_set():
+            if epoch != self._epochs[side]:  # interrumpido: lo pendiente se pierde, como en los otros modos
+                self._close_live(turn, "cancelled")
+                turn, fresh, epoch = _LiveTurn(), b"", self._epochs[side]
             try:
-                item_epoch, pcm, ended, heard_at = live.get(timeout=0.2)
+                item, held = held or live.get(timeout=0.2), None
             except queue.Empty:
                 continue
-            if item_epoch != self._epochs[side]:
-                continue  # interrumpido: se pierde, como en los otros modos
+            item_epoch, pcm, ended, heard_at = item
             if item_epoch != epoch:
-                self._close_live(turn, "cancelled")
-                turn, fresh, epoch = _LiveTurn(), b"", item_epoch
+                if item_epoch > epoch:
+                    held = item
+                continue
             fresh += pcm
             if not ended and len(fresh) < LIVE_STEP_S * SAMPLE_RATE * SAMPLE_WIDTH:
                 continue
             # Si el motor va retrasado se lee de una vez lo que haya esperando.
             while not ended and len(fresh) < LIVE_TAKE_S * SAMPLE_RATE * SAMPLE_WIDTH:
                 try:
-                    item_epoch, pcm, ended, heard_at = live.get_nowait()
+                    item = live.get_nowait()
                 except queue.Empty:
                     break
-                if item_epoch != epoch:
-                    ended = False
+                if item[0] != epoch:
+                    held = item  # ya es de la intervención siguiente
                     break
+                _epoch, pcm, ended, heard_at = item
                 fresh += pcm
             turn.audio += fresh
             fresh = b""
@@ -1084,18 +1106,23 @@ class AudioBridge:
                 with self._lock:
                     if self._stop_event is stop_event:
                         self._processing[side] = max(0, self._processing[side] - 1)
+        self._close_live(turn, "cancelled")
 
     def _follow_step(self, stop_event: threading.Event, side: str, turn: _LiveTurn, epoch: int, final: bool,
                      heard_at: float, late: float) -> _LiveTurn:
-        cfg = self.store.get()
-        source_lang, target_lang = cfg["language_a"], cfg["language_b"]
-        if side == "b":
-            source_lang, target_lang = target_lang, source_lang
+        final = final or len(turn.audio) >= LIVE_OPEN_S * SAMPLE_RATE * SAMPLE_WIDTH
 
         def cancelled() -> bool:
             return stop_event.is_set() or epoch != self._epochs[side]
 
         while turn.audio:
+            if turn.event_id is None:
+                # Un cambio en Ajustes se aplica en la frase siguiente, no a mitad de esta.
+                turn.cfg = {**self.store.get(), "asr_engine": "parakeet"}
+            cfg = turn.cfg
+            source_lang, target_lang = cfg["language_a"], cfg["language_b"]
+            if side == "b":
+                source_lang, target_lang = target_lang, source_lang
             if turn.event_id is None:
                 turn.event_id = self._create_event(side, cfg)
                 turn.began = heard_at - len(turn.audio) / (SAMPLE_RATE * SAMPLE_WIDTH)
@@ -1126,7 +1153,7 @@ class AudioBridge:
                 message = str(exc) or exc.__class__.__name__
                 with self._lock:
                     self._side_errors[side] = self._last_error = message
-                self._update_event(turn.event_id, status="error", error=message)
+                self._update_event(turn.event_id, status="error", error=message, live=False)
                 print(f"[seamless-bridge] error en simultáneo ({side}): {message}", file=sys.stderr)
                 return _LiveTurn()
             if cancelled():
@@ -1134,7 +1161,7 @@ class AudioBridge:
                 return _LiveTurn()
             warnings = list(step.warnings)
             if late > LIVE_LATE_S:
-                warnings.append("El equipo no da abasto en modo simultáneo: prueba la traducción por fragmentos.")
+                warnings.append(LIVE_LATE)
             self._update_event(
                 turn.event_id, source_text=step.source_text, translated_text=step.translated_text,
                 pipeline=step.engines, latency_ms=turn.latency_ms, audio_ready=turn.latency_ms is not None,

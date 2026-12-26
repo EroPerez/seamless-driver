@@ -144,6 +144,15 @@ EN: dict[str, str] = {
     "Oye el texto de tu grabación traducido, tal como lo oirá la otra persona.": "Hear the text of your recording translated, just as the other person will hear it.",
     "Preparando tu voz…": "Preparing your voice…",
     "No se usa tu voz: {0}": "Your voice is not used: {0}",
+    "No se usó tu voz: {0}": "Your voice was not used: {0}",
+    "No se pudo usar tu voz: {0}": "Your voice could not be used: {0}",
+    "No se mejora lo que dices: {0}": "What you say is not being improved: {0}",
+    "solo se puede en español e inglés.": "only Spanish and English are supported.",
+    "falta su modelo; repite la instalación para descargarlo.": "its model is missing; run the installation again to download it.",
+    "El modo simultáneo necesita Parakeet y un idioma que admita; este lado se traduce por fragmentos.":
+        "Simultaneous mode needs Parakeet and a language it supports; this side is translated in chunks.",
+    "El equipo no da abasto en modo simultáneo. Prueba la traducción por fragmentos.":
+        "This computer cannot keep up in simultaneous mode. Try chunked translation.",
     "La persona remota oye tu voz imitada.": "The remote person hears an imitation of your voice.",
     "La persona remota oye una voz estándar. Para que oiga la tuya, actívala en Ajustes → Idiomas y voces.": "The remote person hears a standard voice. To let them hear yours, turn it on in Settings → Languages and voices.",
     "falta la grabación de referencia.": "the reference recording is missing.",
@@ -363,6 +372,14 @@ def current() -> str:
 def _(text: str, *values: object) -> str:
     result = EN.get(text, text) if _language == "en" else text
     return result.format(*values) if values else result
+
+
+def notice(text: str) -> str:
+    """Traduce un aviso del servicio: la frase entera o «encabezado: motivo»."""
+    if text in EN or ": " not in text:
+        return _(text)
+    head, reason = text.split(": ", 1)
+    return _(head + ": {0}", _(reason))
 
 
 def _fold(text: str) -> str:

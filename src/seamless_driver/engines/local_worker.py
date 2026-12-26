@@ -387,7 +387,7 @@ class LocalModels:
     def translate_open(self, text: str, spoken: list[str], source: str, target: str, engine: str) -> list[str]:
         """Traduce una frase sin terminar, respetando las palabras ya dichas."""
         if source == target:
-            return text.split()
+            return spoken + text.split()[len(spoken):]
         *bridges, last = self._translators(engine, source, target)
         try:
             for model in bridges:
