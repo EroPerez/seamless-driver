@@ -19,7 +19,7 @@
   };
 
   let config = { ...FALLBACK_CONFIG };
-  let catalog = { languages: [], ready: [], installed: [], engines: {}, voices: {} };
+  let catalog = { languages: [], ready: [], installed: [], engines: {}, voices: {}, openvoice: [] };
   let selectedFile = null;
   let previewPlayback = null;
   let currentPlayback = null;
@@ -1375,6 +1375,10 @@
       }
     });
 
+    $("ttsMine").addEventListener("change", () => { $("ttsSpeedRow").hidden = !$("ttsMine").checked; });
+    $("ttsSpeed").addEventListener("input", () => {
+      $("ttsSpeedValue").textContent = $("ttsSpeed").value.replace(".", window.I18n.decimal);
+    });
     $("ttsBtn").addEventListener("click", async () => {
       const text = $("ttsText").value.trim();
       const language = $("ttsLang").value;
@@ -1383,14 +1387,23 @@
         showToast(t("Escribe un texto para sintetizar."), "error");
         return;
       }
+      const mine = $("ttsMine").checked;
+      if (mine && !catalog.openvoice.includes(language)) {
+        showToast(t("OpenVoice no tiene instalado ese idioma."), "error");
+        return;
+      }
+      if (mine && !config.voice_reference) {
+        showToast(t("Elige antes una grabación de referencia en Ajustes."), "error");
+        return;
+      }
       const button = $("ttsBtn");
       button.disabled = true;
       status.textContent = t("Generando voz…");
       try {
-        const res = await fetch("/api/tts", {
+        const res = await fetch(mine ? "/api/voice-clone" : "/api/tts", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text, target_lang: language }),
+          body: JSON.stringify({ text, target_lang: language, ...(mine && { speed: Number($("ttsSpeed").value) }) }),
         });
         if (!res.ok) throw await responseError(res);
         const blob = await res.blob();
@@ -2053,6 +2066,19 @@
     return row;
   }
 
+  const openvoiceNote = (text) => (catalog.openvoice.length
+    ? t(text, catalog.openvoice.map((code) => langName(code)).join(", "))
+    : t("OpenVoice no está instalado. Repite la instalación con --with-openvoice."));
+
+  function openvoiceRow() {
+    const row = makeEl("div", "row-item");
+    const open = button(t("Abrir"), () => setTab("voice"));
+    open.disabled = !catalog.openvoice.length;
+    row.append(rowText(t("Clonar textos con OpenVoice"), openvoiceNote(
+      "Lee cualquier texto con la grabación de referencia de arriba (más de 5 segundos de voz). No cambia las llamadas. Idiomas: {0}.")), open);
+    return row;
+  }
+
   // Fila de un motor: el subtítulo explica el que está elegido.
   function engineRow(layer, title) {
     const key = `${layer}_engine`;
@@ -2122,7 +2148,10 @@
       switchRow("voice_clone", t("Usar mi voz al traducir hacia la llamada"), t("NeuTTS Mini imita tu voz a partir de una grabación. Solo la oye la persona remota; si no es posible, se usa la voz normal.")),
       voiceRow(),
       entryRow("voice_transcript", t("Texto exacto de la grabación"), t("Se rellena solo; corrígelo si hay errores")),
-      voiceTestRow());
+      voiceTestRow(),
+      openvoiceRow());
+    $("ttsMine").disabled = !catalog.openvoice.length;
+    $("ttsMineNote").textContent = openvoiceNote("Usa la grabación de referencia de Ajustes. Idiomas: {0}. La primera vez tarda más.");
 
     group(t("Puente de audio y detección de voz"), t("Los cambios de dispositivos y VAD se aplican al reiniciar el puente."),
       switchRow("streaming", t("Traducción por fragmentos"), t("Procesar mientras continúa la conversación.")),

@@ -64,7 +64,7 @@ Para volver a lo de antes, elige **Parakeet v3** en Ajustes.
 
 ## 2. OpenVoice: leer un texto con tu voz
 
-No cambia las llamadas: se usa desde la terminal o con la API del servicio.
+No cambia las llamadas: se usa en **Archivos y voz**, desde la terminal o con la API.
 
 ### Preparar
 
@@ -78,6 +78,12 @@ No cambia las llamadas: se usa desde la terminal o con la API del servicio.
    Usa solo tu voz o la de alguien que te haya dado permiso.
 
 ### Comprobar
+
+En la app: elige la grabación en **Ajustes → Grabación de referencia** (ahí, un WAV de 3 a
+20 segundos), pulsa **Abrir** en **Clonar textos con OpenVoice**, activa **Leer con mi voz
+(OpenVoice)**, escribe un texto y pulsa **Generar voz**.
+
+O desde la terminal:
 
 ```sh
 # Tu voz en español y en inglés

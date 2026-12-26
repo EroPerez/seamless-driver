@@ -45,7 +45,7 @@ from seamless_driver.core.config import (  # noqa: E402
     LANG_NAMES_ES,
     LANGUAGES,
 )
-from seamless_driver.engines import local
+from seamless_driver.engines import local, openvoice
 from seamless_driver.engines.catalog import ENGINES, LANGUAGE_INFO, NEUTTS_VOICES
 
 # Antes que las constantes del módulo: sus textos se traducen al importarlo.
@@ -557,6 +557,17 @@ class SeamlessDesktopApp(Adw.Application):
         section.append(_("Salir de la interfaz"), "app.quit")
         menu.append_section(None, section)
         return menu
+
+    def openvoice_languages(self) -> list[str]:
+        return openvoice.ready_languages({"openvoice_checkpoints": "", **self.config})
+
+    def _render_openvoice(self) -> None:
+        ready = self.openvoice_languages()
+        self.openvoice_button.set_sensitive(bool(ready))
+        self.row_openvoice.set_subtitle(
+            _("Lee cualquier texto con la grabación de referencia de arriba (más de 5 segundos de voz). No cambia las llamadas. Idiomas: {0}.",
+              ", ".join(LANG_NAMES[code] for code in ready))
+            if ready else _("OpenVoice no está instalado. Repite la instalación con --with-openvoice."))
 
     def _show_tool(self, name: str) -> None:
         if self.tools_window is None:
@@ -1104,8 +1115,15 @@ class SeamlessDesktopApp(Adw.Application):
         self.row_voice_transcript = Adw.EntryRow()
         self.row_voice_transcript.set_title(_("Texto exacto de la grabación"))
         self.row_voice_transcript.connect("changed", self._on_setting_changed)
+        self.row_openvoice = Adw.ActionRow()
+        self.row_openvoice.set_title(_("Clonar textos con OpenVoice"))
+        self.openvoice_button = Gtk.Button.new_with_label(_("Abrir"))
+        self.openvoice_button.set_valign(Gtk.Align.CENTER)
+        self.openvoice_button.connect("clicked", lambda *_args: self._show_tool("voice"))
+        self.row_openvoice.add_suffix(self.openvoice_button)
+        self._render_openvoice()
         for row in (self.row_lang_a, self.row_lang_b, *self.voice_rows.values(), self.row_improve, self.row_voice_clone,
-                    self.row_voice_reference, self.row_voice_transcript, self.row_voice_test):
+                    self.row_voice_reference, self.row_voice_transcript, self.row_voice_test, self.row_openvoice):
             lang_group.add(row)
         page.add(lang_group)
 
@@ -1514,6 +1532,7 @@ class SeamlessDesktopApp(Adw.Application):
             self.row_stream_silence.set_value(int(cfg.get("stream_silence_ms", 400)))
             self.row_improve.set_active(bool(cfg.get("improve", False)))
             self.row_voice_clone.set_active(bool(cfg.get("voice_clone", False)))
+            self._render_openvoice()
             self._voice_reference = str(cfg.get("voice_reference") or "")
             self.voice_reference_label.set_text(
                 Path(self._voice_reference).name if self._voice_reference else _("Sin archivo")
