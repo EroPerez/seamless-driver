@@ -85,6 +85,7 @@ ENGINES: dict[str, dict[str, Engine]] = {
         "whisper-turbo": Engine(
             "Whisper large-v3-turbo", "Casi cualquier idioma, y lee tu vocabulario. El más preciso y el más lento."),
         "whisper-base": Engine("Whisper base", "Casi cualquier idioma. Ligero y menos preciso."),
+        "hex": Engine("Hex", "Usa los modelos que ya tengas en la app Hex. Si falla, se usa otro motor instalado."),
     },
     "mt": {
         "opus": Engine("Opus-MT", "Solo español ↔ inglés."),
@@ -95,6 +96,7 @@ ENGINES: dict[str, dict[str, Engine]] = {
         "neutts": Engine("NeuTTS Mini", "9 idiomas, varias voces y puede imitar la tuya."),
     },
 }
+EXTERNAL = frozenset({"hex"})  # apps aparte: no las instala ni las sustituye esta
 LAYERS = {"asr": "Reconocimiento de voz", "mt": "Traducción", "tts": "Voz"}
 
 # Voces incluidas en NeuTTS Mini, con el idioma en el que se grabaron.
@@ -141,6 +143,8 @@ def component_files(name: str) -> list[str]:
 
 def needed(layer: str, engine: str, source: str, target: str) -> list[str] | None:
     """Modelos que usa un motor para un par de códigos cortos; None si no lo admite."""
+    if engine in EXTERNAL:
+        return None
     if layer == "asr":
         return None if engine == "parakeet" and source not in _PARAKEET else [engine]
     if layer == "mt":

@@ -34,7 +34,8 @@ from pathlib import Path
 from seamless_driver.engines import catalog, polish
 from seamless_driver.paths import ROOT
 
-ENGINES = [engine for layer in catalog.ENGINES.values() for engine in layer] + [polish.MODEL]
+ENGINES = [engine for layer in catalog.ENGINES.values() for engine in layer
+           if engine not in catalog.EXTERNAL] + [polish.MODEL]
 NEUTTS_PAGE = "https://huggingface.co/neuphonic/neutts-mini-1"
 MAX_ARCHIVE = 2 * 1024**3
 

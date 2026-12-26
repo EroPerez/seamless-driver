@@ -20,6 +20,7 @@ from typing import Any
 from seamless_driver.paths import ROOT
 from seamless_driver.i18n import EN, ICONS
 from seamless_driver.core.config import ConfigStore
+from seamless_driver.engines import hex, openvoice
 from seamless_driver.engines import local as local_pipeline
 from seamless_driver.engines.catalog import ENGINES, LANGUAGE_INFO, NEUTTS_VOICES
 
@@ -157,6 +158,11 @@ class SeamlessHandler(BaseHTTPRequestHandler):
                                         for key, engine in options.items()] for layer, options in ENGINES.items()},
                     "voices": NEUTTS_VOICES,
                 })
+            elif parsed.path == "/api/hex/models":
+                try:
+                    self._json({"models": hex.models()})
+                except hex.HexError as exc:
+                    raise ApiError(f"No se pudo usar Hex: {exc}", 502, "engine_error") from exc
             else:
                 self._error_json(404, "ruta no encontrada", "not_found")
         except ApiError as exc:
@@ -192,6 +198,7 @@ class SeamlessHandler(BaseHTTPRequestHandler):
             routes = {
                 "/api/translate": self._post_translate,
                 "/api/tts": self._post_tts,
+                "/api/voice-clone": self._post_voice_clone,
                 "/api/asr": self._post_asr,
                 "/api/s2st": self._post_s2st,
                 "/api/conversation/turn": self._post_turn,
@@ -256,6 +263,16 @@ class SeamlessHandler(BaseHTTPRequestHandler):
         started = time.monotonic()
         audio, _engine = local_pipeline.get_default_pipeline().synthesize(
             text, language=str(payload.get("target_lang") or cfg["language_b"]), cfg=cfg)
+        self._send_wav(audio, started)
+
+    def _post_voice_clone(self) -> None:
+        """Lee un texto con la voz de la grabación de Ajustes, con OpenVoice."""
+        payload = self._read_json()
+        text = self._text(payload, "escribe un texto para generar la voz")
+        started = time.monotonic()
+        audio = openvoice.clone(
+            text, cfg=self.store.get(), voices=self.store.path.parent / "voices",
+            target=str(payload.get("target_lang") or ""), speed=payload.get("speed", 1.0))
         self._send_wav(audio, started)
 
     def _post_asr(self) -> None:

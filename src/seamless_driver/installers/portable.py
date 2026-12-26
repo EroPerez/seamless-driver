@@ -83,6 +83,7 @@ def main() -> int:
     parser.add_argument("--skip-models", action="store_true", help="no descarga ni cambia los modelos")
     parser.add_argument("--languages", default="spa,eng", help="idiomas separados por comas (por defecto spa,eng)")
     parser.add_argument("--engines", help="motores separados por comas (por defecto todos)")
+    parser.add_argument("--with-openvoice", action="store_true", help="instala también la clonación con OpenVoice V2")
     args = parser.parse_args()
     if sys.platform.startswith("linux"):
         parser.error("en Linux usa ./install.sh")
@@ -102,6 +103,9 @@ def main() -> int:
         if args.engines:
             command += ["--engines", args.engines]
         subprocess.run(command, check=True)
+        if args.with_openvoice:
+            subprocess.run([str(python), str(PACKAGE / "installers" / "openvoice.py"),
+                            "--dest", str(ROOT / "models"), "--languages", args.languages], check=True)
 
     if os.name == "nt":
         launcher = ROOT / "seamless-driver.cmd"

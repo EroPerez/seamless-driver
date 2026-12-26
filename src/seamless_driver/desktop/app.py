@@ -963,11 +963,19 @@ class SeamlessDesktopApp(Adw.Application):
         group.set_description(_(
             "Todos funcionan en este equipo. Si el elegido no admite un idioma, se usa otro que esté instalado."))
         self.engine_rows: dict[str, AutoComboRow] = {}
+        self.hex_values = [""]
+        self._hex_loading = False
+        self._hex_loaded = False
+        self.row_hex_model = self._make_combo(
+            _("Modelo de Hex"), _("Solo se muestran los que ya has descargado en Hex."), [_("El elegido en Hex")])
+        self.row_hex_model.set_visible(False)
         for layer, title in (("asr", _("Reconocimiento de voz")), ("mt", _("Traducción")), ("tts", _("Voz"))):
             row = self._make_combo(title, "", [engine.name for engine in ENGINES[layer].values()])
             row.connect("notify::selected", lambda *_args: self._render_choices())
             self.engine_rows[layer] = row
             group.add(row)
+            if layer == "asr":
+                group.add(self.row_hex_model)
         self.row_vocabulary = Adw.EntryRow()
         self.row_vocabulary.set_title(_("Vocabulario para Whisper (nombres y marcas, separados por comas)"))
         self.row_vocabulary.connect("changed", self._on_setting_changed)
@@ -984,6 +992,13 @@ class SeamlessDesktopApp(Adw.Application):
             engine = self._chosen_engine(layer)
             about = _(ENGINES[layer][engine].about)
             row.set_subtitle(about if engine in installed else f"{about} {_('No está instalado.')}")
+        if hasattr(self, "row_hex_model"):
+            using_hex = self._chosen_engine("asr") == "hex"
+            self.row_hex_model.set_visible(using_hex)
+            if not using_hex:
+                self._hex_loaded = False  # al volver a elegirlo se consulta otra vez
+            elif "hex" in installed and not self._hex_loaded:
+                self._load_hex_models()
         if not hasattr(self, "voice_rows"):
             return
         loading, self._loading = self._loading, True
@@ -997,6 +1012,37 @@ class SeamlessDesktopApp(Adw.Application):
             row.set_selected(values.index(current) if current in values else 0)
             row.set_visible(self._chosen_engine("tts") == "neutts" and len(values) > 1)
         self._loading = loading
+
+    def _fill_hex_models(self, models: list[dict[str, Any]], current: str) -> None:
+        names = {str(model["id"]): str(model["name"]) for model in models}
+        if current and current not in names:
+            names[current] = _("{0} (no disponible)", current) if models else current
+        self.hex_values = ["", *names]
+        loading, self._loading = self._loading, True
+        self.row_hex_model.set_model(Gtk.StringList.new([_("El elegido en Hex"), *names.values()]))
+        self.row_hex_model.set_selected(self.hex_values.index(current))
+        self._loading = loading
+
+    def _chosen_hex_model(self) -> str:
+        selected = self.row_hex_model.get_selected()
+        return self.hex_values[selected] if 0 <= selected < len(self.hex_values) else ""
+
+    def _load_hex_models(self) -> None:
+        """Pide la lista al servicio; si Hex está cerrado tarda unos segundos."""
+        if self._hex_loading or not self.daemon_connected:
+            return
+        self._hex_loading = self._hex_loaded = True
+
+        def done(result: dict[str, Any]) -> None:
+            self._hex_loading = False
+            self.row_hex_model.set_subtitle(_("Solo se muestran los que ya has descargado en Hex."))
+            self._fill_hex_models(result["models"], self._chosen_hex_model())
+
+        def failed(exc: Exception) -> None:
+            self._hex_loading = False
+            self.row_hex_model.set_subtitle(notice(str(exc)))
+
+        self._run_async(lambda: self.client.request("GET", "/api/hex/models", timeout=25.0), done, failed)
 
     def _chosen_voice(self, side: str) -> str:
         return self.voice_values[side][self.voice_rows[side].get_selected()]
@@ -1431,6 +1477,13 @@ class SeamlessDesktopApp(Adw.Application):
         try:
             for layer, row in self.engine_rows.items():
                 row.set_selected(list(ENGINES[layer]).index(cfg[f"{layer}_engine"]))
+            hex_model = str(cfg.get("hex_model") or "")
+            if hex_model in self.hex_values:
+                self.row_hex_model.set_selected(self.hex_values.index(hex_model))
+            else:
+                self._fill_hex_models([], hex_model)
+                self._hex_loaded = False
+            self._render_choices()
             self.row_vocabulary.set_text(str(cfg.get("vocabulary") or ""))
             for row, code in (
                 (self.row_lang_a, str(cfg.get("language_a") or "spa")),
@@ -1568,6 +1621,7 @@ class SeamlessDesktopApp(Adw.Application):
         cfg = dict(self.config)
         for layer in ENGINES:
             cfg[f"{layer}_engine"] = self._chosen_engine(layer)
+        cfg["hex_model"] = self._chosen_hex_model()
         cfg["vocabulary"] = self.row_vocabulary.get_text().strip()
         selected_a = self.row_lang_a.get_selected()
         selected_b = self.row_lang_b.get_selected()
