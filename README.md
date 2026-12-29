@@ -1,5 +1,7 @@
 # Seamless Driver
 
+[![Architecture diagram of eroperez/seamless-driver](https://gitdiagram.com/eroperez/seamless-driver/diagram.png)](https://gitdiagram.com/eroperez/seamless-driver?utm_source=readme&utm_medium=picture)
+
 Aplicación para **Linux, Windows y macOS** que convierte tu equipo en un puente de
 voz manos libres para llamadas remotas. Crea dispositivos virtuales de audio en
 PipeWire/PulseAudio y traduce en ambos sentidos la conversación entre tú y la
