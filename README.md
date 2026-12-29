@@ -185,7 +185,9 @@ oye la traducción y la pausa una y otra vez.
 - Linux con PipeWire (probado en Fedora 45 Workstation con GNOME/Wayland) y
   `pactl`, `parec`, `paplay` del paquete `pulseaudio-utils`.
 - Python 3 con `python3-gobject`, GTK4 y libadwaita.
-- Python 3.12 con `venv` para el motor local (también se admiten 3.11/3.13).
+- Python 3.12 con `venv` para el motor local (también se admiten 3.11/3.13);
+  si no hay ninguno disponible, `install.sh` descarga un CPython 3.12 privado
+  con `uv` (instalación en el directorio del usuario, sin root).
 - Unos 6 GB de disco con todos los motores (español e inglés), y 4 GB de memoria
   libres si los usas a la vez.
 
@@ -195,6 +197,24 @@ En Fedora:
 sudo dnf install pipewire pipewire-pulseaudio pulseaudio-utils \
   python3-gobject gtk4 libadwaita python3.12
 ```
+
+En Debian/Ubuntu (ajusta la versión de Python a la de tu distribución):
+
+```sh
+sudo apt install pipewire pipewire-pulse pulseaudio-utils \
+  python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 python3.12 python3.12-venv
+```
+
+En Arch Linux:
+
+```sh
+sudo pacman -S --needed pipewire pipewire-pulse libpulse \
+  python-gobject gtk4 libadwaita
+```
+
+En otras distribuciones, `install.sh` te indica los paquetes equivalentes cuando
+falta alguno. Si tu Python 3.11–3.13 está en otra ruta, indícalo con
+`SEAMLESS_DRIVER_LOCAL_PYTHON=/ruta/al/python`.
 
 ## Instalación
 
