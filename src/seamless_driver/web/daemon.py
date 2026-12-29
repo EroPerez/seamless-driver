@@ -35,7 +35,7 @@ from seamless_driver.audio.bridge import AudioBridge, AudioBridgeError
 from seamless_driver.core.config import ConfigStore
 from seamless_driver.audio.devices import VirtualAudioManager, create_audio_manager
 
-VERSION = "3.0.0"
+VERSION = "3.1.0"
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = int(os.environ.get("SEAMLESS_DRIVER_DAEMON_PORT", "8766"))
 MAX_JSON_BODY = 1024 * 1024
