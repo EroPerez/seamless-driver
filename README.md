@@ -255,6 +255,9 @@ Otras opciones:
 
 - `--models-source /ruta/a/modelos` copia los modelos de otra instalación.
 - `--skip-models` actualiza solo la app.
+- `--no-gui` para equipos sin entorno gráfico: omite la app GTK, el lanzador y
+  el `.desktop`, y deja el servicio local, el panel web y la CLI (ver
+  [Uso sin la app de escritorio](#uso-sin-la-app-de-escritorio)).
 - `--with-openvoice` añade la [clonación con OpenVoice](#clonar-una-voz-con-openvoice). En
   Windows y macOS, la misma opción vale para `install_windows.bat` y `portable.py`.
 - `SEAMLESS_DRIVER_LOCAL_PYTHON` elige el intérprete para crear el entorno.
@@ -495,6 +498,10 @@ puede cambiar con `--port` o con `SEAMLESS_DRIVER_DAEMON_PORT` (la app usa la
 misma variable).
 
 ## Uso sin la app de escritorio
+
+Con `./install.sh --no-gui` queda instalado solo el servicio local (más la CLI y
+los motores), sin la app GTK, el lanzador ni el `.desktop`: útil en servidores o
+equipos sin entorno gráfico.
 
 ### Interfaz web
 
