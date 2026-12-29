@@ -9,7 +9,7 @@ persona remota. **Todo se procesa en el equipo, sin conexión**: Internet solo s
 usa al instalar, para descargar los programas y los modelos.
 
 - **Interfaz nativa** GTK4 + libadwaita en Linux y **interfaz web** igual a la nativa
-  en los tres sistemas, en español e inglés.
+  en los tres sistemas, en español e inglés ([cómo acceder a cada una](#interfaz)).
 - **Micrófono virtual** `Seamless Driver Mic`: la app de llamadas recibe aquí tu
   voz traducida.
 - **Altavoz virtual** `Seamless Driver Call`: la app de llamadas envía aquí la
@@ -345,6 +345,24 @@ actívalo para mantenerla visible sobre la app de llamadas. En X11 funciona el
 comportamiento habitual del gestor de ventanas.
 
 ## Interfaz
+
+Seamless Driver tiene **dos interfaces equivalentes**: las mismas pantallas (más
+abajo) en una app nativa y en una página web; ambas hablan con el mismo servicio
+local.
+
+- **Interfaz gráfica — GTK4 + libadwaita (Linux)**: ábrela desde el menú de
+  aplicaciones («Seamless Driver») o ejecutando `seamless-driver` (lanzador
+  instalado en `~/.local/bin`).
+- **Versión web — cualquier navegador (Linux, Windows y macOS)**: la sirve el
+  servicio local en <http://127.0.0.1:8766/>. En Linux ya queda disponible al
+  instalar (servicio de usuario de systemd); si no, o en Windows y macOS —donde
+  es la única interfaz— arranca el daemon con
+  `python3 src/seamless_driver/web/daemon.py --open`. En una máquina remota,
+  abre primero un túnel (`ssh -L 8766:127.0.0.1:8766 usuario@host`) y ábrela en
+  tu navegador local. Sin entorno gráfico, `./install.sh --no-gui` deja solo la
+  versión web y la CLI ([Uso sin la app de escritorio](#uso-sin-la-app-de-escritorio)).
+
+Las pantallas son idénticas en las dos:
 
 - **Llamada**: estado del servicio y de los motores, botones para iniciar o detener el
   puente y para apagar tu micrófono, guía de dispositivos virtuales, medidores de nivel y estado de los
