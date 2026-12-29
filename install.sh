@@ -5,6 +5,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 NO_SYSTEMD=0
 SKIP_MODELS=0
+NO_GUI=0
 WITH_OPENVOICE=0
 LANGUAGES=spa,eng
 ENGINES=""
@@ -32,6 +33,9 @@ Opciones:
   --no-systemd          No instala ni arranca el servicio de usuario de systemd
                         (útil en contenedores o pruebas aisladas).
   --skip-models         Actualiza solo la app: no toca el entorno ni los modelos.
+  --no-gui              Omite la app GTK, el lanzador y el .desktop: instala
+                        solo el servicio local, el panel web y la CLI (útil en
+                        servidores o equipos sin entorno gráfico).
   --with-openvoice      Instala también la clonación de voz con OpenVoice V2
                         (unos 5 GB más con español e inglés).
   --models-source DIR   Copia los modelos desde un directorio local ya
@@ -52,6 +56,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --no-systemd) NO_SYSTEMD=1 ;;
     --skip-models) SKIP_MODELS=1 ;;
+    --no-gui) NO_GUI=1 ;;
     --with-openvoice) WITH_OPENVOICE=1 ;;
     --languages=*) LANGUAGES="${1#*=}" ;;
     --engines=*) ENGINES="${1#*=}" ;;
@@ -137,10 +142,19 @@ for bin in pactl parec paplay pacat; do
   fi
 done
 if [[ "$missing_audio" -eq 1 ]]; then
-  hint_audio >&2
-  exit 1
+  if [[ "$NO_GUI" -eq 1 ]]; then
+    # El daemon degrada con elegancia sin estas utilidades y la CLI no las
+    # necesita: en modo --no-gui solo se avisa.
+    echo "Aviso: sin pactl/parec/paplay/pacat el puente de llamadas no funcionará;" >&2
+    echo "el panel web y la CLI sí." >&2
+    hint_audio >&2
+  else
+    hint_audio >&2
+    exit 1
+  fi
 fi
-if ! python3 -c 'import gi; gi.require_version("Gtk", "4.0"); gi.require_version("Adw", "1"); from gi.repository import Gtk, Adw' >/dev/null 2>&1; then
+if [[ "$NO_GUI" -eq 0 ]] &&
+  ! python3 -c 'import gi; gi.require_version("Gtk", "4.0"); gi.require_version("Adw", "1"); from gi.repository import Gtk, Adw' >/dev/null 2>&1; then
   echo "Faltan las bibliotecas GTK4/libadwaita para Python (gi)." >&2
   hint_gtk >&2
   exit 1
@@ -374,14 +388,19 @@ for file in seamless_driver virtual_audio audio_bridge daemon desktop app local_
 done
 rm -rf "$APP_DIR/static" "$APP_DIR/src" "$APP_DIR/__pycache__"
 rm -f "$APP_DIR/requirements-local.txt" "$APP_DIR/requirements-xtts.txt" "$APP_DIR/requirements/xtts.txt" "$APP_DIR/docs/SERVIDORES.md"
-install -d "$APP_DIR/requirements" "$APP_DIR/assets" "$BIN_DIR" "$ICON_DIR" "$APPLICATIONS_DIR"
+install -d "$APP_DIR/requirements" "$APP_DIR/assets"
+if [[ "$NO_GUI" -eq 0 ]]; then
+  install -d "$BIN_DIR" "$ICON_DIR" "$APPLICATIONS_DIR"
+fi
 while IFS= read -r -d '' file; do
   install -D -m 0644 "$SCRIPT_DIR/$file" "$APP_DIR/$file"
 done < <(cd "$SCRIPT_DIR" && find src -type f ! -path '*/__pycache__/*' -print0)
 install -m 0644 "$SCRIPT_DIR/requirements/"{local,openvoice,openvoice-source}.txt "$APP_DIR/requirements/"
 install -m 0644 "$SCRIPT_DIR/assets/io.github.seamlessdriver.App.svg" "$SCRIPT_DIR/assets/seamless-driver.ico" "$APP_DIR/assets/"
 install -m 0644 "$SCRIPT_DIR/README.md" "$APP_DIR/README.md"
-install -m 0644 "$SCRIPT_DIR/assets/io.github.seamlessdriver.App.svg" "$ICON_FILE"
+if [[ "$NO_GUI" -eq 0 ]]; then
+  install -m 0644 "$SCRIPT_DIR/assets/io.github.seamlessdriver.App.svg" "$ICON_FILE"
+fi
 
 # Si los motores locales fallan (Python, venv o descargas), el resto de la
 # instalación continúa: la app, el lanzador y el servicio sirven de igual modo
@@ -392,14 +411,16 @@ if [[ -d "$APP_DIR/venv-xtts" ]]; then
   echo "XTTS ya no se usa; puedes recuperar su espacio borrando $APP_DIR/venv-xtts."
 fi
 
-cat > "$LAUNCHER" <<EOF
+if [[ "$NO_GUI" -eq 0 ]]; then
+  cat > "$LAUNCHER" <<EOF
 #!/usr/bin/env bash
 exec "$PYTHON" "$APP_DIR/src/seamless_driver/desktop/app.py" "\$@"
 EOF
-chmod 0755 "$LAUNCHER"
+  chmod 0755 "$LAUNCHER"
 
-render "$SCRIPT_DIR/packaging/seamless-driver.desktop.in" "$DESKTOP_FILE" "EXEC=$LAUNCHER"
-chmod 0644 "$DESKTOP_FILE"
+  render "$SCRIPT_DIR/packaging/seamless-driver.desktop.in" "$DESKTOP_FILE" "EXEC=$LAUNCHER"
+  chmod 0644 "$DESKTOP_FILE"
+fi
 
 close_running_app
 [[ "$NO_SYSTEMD" -eq 1 ]] || systemctl --user stop seamless-driver-daemon.service >/dev/null 2>&1 || true
@@ -420,13 +441,29 @@ if [[ "$NO_SYSTEMD" -eq 0 ]]; then
   fi
 fi
 
-if command -v update-desktop-database >/dev/null 2>&1; then
+if [[ "$NO_GUI" -eq 0 ]] && command -v update-desktop-database >/dev/null 2>&1; then
   update-desktop-database "$APPLICATIONS_DIR" >/dev/null 2>&1 || true
 fi
 
 mkdir -p "$STATE_HOME/seamless-driver"
 
-cat <<EOF
+if [[ "$NO_GUI" -eq 1 ]]; then
+  cat <<EOF
+Seamless Driver instalado (sin interfaz gráfica).
+
+  Panel web:          http://127.0.0.1:${DAEMON_PORT}/
+  Servicio local:     systemctl --user status seamless-driver-daemon.service
+  CLI:                python3 $APP_DIR/src/seamless_driver/cli.py
+  Datos:              $APP_DIR
+  Motores y modelos:  $APP_DIR/venv y $APP_DIR/models
+  Configuración:      $CONFIG_HOME/seamless-driver/config.json
+
+En tu app de llamadas elige:
+  Micrófono → Seamless Driver Mic
+  Altavoz   → Seamless Driver Call
+EOF
+else
+  cat <<EOF
 Seamless Driver instalado.
 
   App de escritorio:  $LAUNCHER
@@ -443,6 +480,7 @@ Después, en tu app de llamadas elige:
   Micrófono → Seamless Driver Mic
   Altavoz   → Seamless Driver Call
 EOF
+fi
 
 if [[ "$RUNTIME_ISSUES" -eq 1 ]]; then
   cat <<EOF
