@@ -29,6 +29,7 @@ usa al instalar, para descargar los programas y los modelos.
 | [Mejorar lo que digo](#mejorar-lo-que-dices) | con el mismo idioma en los dos lados, corrige y reformula tus frases | Ajustes → Idiomas y voces | no |
 | [Usar tu voz](#usar-tu-voz) | la otra persona oye la traducción con una imitación de tu voz (NeuTTS Mini) | Ajustes → Idiomas y voces | no |
 | [Clonar una voz con OpenVoice](#clonar-una-voz-con-openvoice) | lee cualquier texto con tu voz, fuera de las llamadas | Menú ☰ → Archivos y voz | instalación aparte |
+| [TinyASR](#tinyasr-para-equipos-con-poca-memoria) | reconoce la voz con bastante menos memoria, en 8 idiomas europeos | Ajustes → Motores | no |
 | [Hex](#usar-los-modelos-de-hex) | reconoce la voz con los modelos que ya tengas en esa app | Ajustes → Motores | no |
 | [Apagar el micrófono](#apagar-el-micrófono) | deja de captar tu voz sin cortar la llamada | botón en Llamada | — |
 | [Ajustes óptimos con un agente (MCP)](#pedir-a-un-agente-los-ajustes-óptimos-mcp) | un agente mide tu equipo y propone la mejor configuración | terminal, en tu cliente MCP | se conecta aparte |
@@ -244,17 +245,19 @@ falta alguno. Si tu Python 3.11–3.13 está en otra ruta, indícalo con
 
 ## Instalación
 
-Descargando el repositorio con `curl`, sin `git`:
+Descargando la [versión 3.3.0](https://github.com/EroPerez/seamless-driver/releases/tag/v3.3.0)
+con `curl`, sin `git`:
 
 ```sh
-curl -fL https://github.com/EroPerez/seamless-driver/archive/refs/heads/main.tar.gz | tar xz
-cd seamless-driver-main
+curl -fL https://github.com/EroPerez/seamless-driver/archive/refs/tags/v3.3.0.tar.gz | tar xz
+cd seamless-driver-3.3.0
 ./install.sh
 ```
 
 Instala antes los paquetes de «Requisitos (Linux)». La carpeta descargada se
 puede borrar después; para desinstalar, vuelve a descargarla y ejecuta
-`./uninstall.sh`. Para actualizar, repite los tres comandos.
+`./uninstall.sh`. Para actualizar, repite los tres comandos con la
+[última versión](https://github.com/EroPerez/seamless-driver/releases/latest).
 
 Desde este directorio, sin necesidad de root:
 
@@ -264,11 +267,12 @@ Desde este directorio, sin necesidad de root:
 
 El instalador copia la app, el icono y el lanzador para el usuario actual, crea
 un entorno Python privado y descarga los modelos. Por defecto instala todos los
-motores para español e inglés: unos **4,5 GB**. Se puede elegir:
+motores para español e inglés: unos **4,6 GB**. Se puede elegir:
 
 ```sh
 ./install.sh --languages spa,eng,fra,deu            # más idiomas
-./install.sh --engines parakeet,opus,piper          # lo mínimo: unos 0,9 GB
+./install.sh --engines parakeet,opus,piper          # lo básico: unos 0,9 GB
+./install.sh --engines tinyasr,opus,piper           # equipos con poca memoria (sin modo simultáneo)
 ```
 
 Lo que ya está instalado no se vuelve a descargar, así que repetir la orden sirve
@@ -505,6 +509,10 @@ de servidores de versiones anteriores se ignoran.
 Cerrar la ventana solo la oculta. Para salir del todo usa **Menú → Salir de la
 interfaz** o `Ctrl+Q`. `install.sh` y `uninstall.sh` cierran la ventana que esté
 abierta; después de instalar, vuelve a abrir la app.
+
+Al pasar de la 3.2.0 a la 3.3.0 no uses `--skip-models`: hay que actualizar las
+dependencias y descargar TinyASR. Opus-MT se descarga y convierte otra vez (unos
+290 MB por sentido), porque sus autores cambiaron la licencia de esos archivos.
 
 ## API local del servicio
 

@@ -333,7 +333,7 @@ EN: dict[str, str] = {
     "Voz traducida · {0} ms": "Translated speech · {0} ms",
     "Voz lista en {0} · {1} ms": "Speech ready in {0} · {1} ms",
     "{0} · no instalado": "{0} · not installed",
-    "Versión 3.2.0": "Version 3.2.0",
+    "Versión 3.3.0": "Version 3.3.0",
 }
 
 # Icono Adwaita simbólico (sin el sufijo) de cada botón, fila o título.
