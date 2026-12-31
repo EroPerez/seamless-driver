@@ -1768,16 +1768,16 @@
    "urls": [
     "https://object.pouta.csc.fi/Tatoeba-MT-models/eng-spa/opus-2021-02-19.zip"
    ],
-   "sha256": "f76bd91280deb275a36ccee61c1069e7808badd3e19ac73f0def08f18aaf896d"
+   "sha256": "40d836e14538419576744a42594be39af5a54c2fdf62090f752a1009f651a31f"
   },
   "files": [
    {
     "path": "en-es/LICENSE",
-    "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
    },
    {
     "path": "en-es/README.md",
-    "sha256": "0c2de3b69d0afd7cd6f59cc9910e2dfa4e114bdf9849e60b6e5b5f2fca17d282"
+    "sha256": "18a71aa6927ff0b3d4e9ff013c5ea6f92c5ca593ac04d8db91b4c7d70fdcd075"
    },
    {
     "path": "en-es/ct2/config.json",
@@ -1806,16 +1806,16 @@
    "urls": [
     "https://object.pouta.csc.fi/Tatoeba-MT-models/spa-eng/opus-2021-02-19.zip"
    ],
-   "sha256": "9e8424c19bc86992b7d723c23d07193933e7c53d67f551ae3471af6065cc64f6"
+   "sha256": "3fd4c99a2ecb0d135030fdbbd780d74d8e3393a8489326d9cafacff2d0c94b7a"
   },
   "files": [
    {
     "path": "es-en/LICENSE",
-    "sha256": "945fbcb37deca05bccd7c3ca0e261679f1f5373515504fdbad68f6f3cf6f49b9"
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
    },
    {
     "path": "es-en/README.md",
-    "sha256": "ea439e386dbf1d4a60ba9360f796674efa9e49389a1b63242601503ff964bc18"
+    "sha256": "57030cea57133d3527b9c75f1f9dc5d1260346565595a37dbfeebd3b78374809"
    },
    {
     "path": "es-en/ct2/config.json",
