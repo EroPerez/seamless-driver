@@ -33,7 +33,7 @@ usa al instalar, para descargar los programas y los modelos.
 | [Apagar el micrófono](#apagar-el-micrófono) | deja de captar tu voz sin cortar la llamada | botón en Llamada | — |
 | [Ajustes óptimos con un agente (MCP)](#pedir-a-un-agente-los-ajustes-óptimos-mcp) | un agente mide tu equipo y propone la mejor configuración | terminal, en tu cliente MCP | se conecta aparte |
 
-El modo simultáneo necesita Parakeet: con Hex elegido, lo usa en su lugar; con Whisper, se
+El modo simultáneo necesita Parakeet: con Hex o TinyASR elegidos, lo usa en su lugar; con Whisper, se
 traduce por fragmentos. «Mejorar lo que digo» solo actúa si no hay que traducir.
 
 ## Motores
@@ -44,6 +44,7 @@ Se eligen en **Ajustes → Motores**:
 |---|---|---|---|
 | Voz a texto | **Parakeet v3** (por defecto) | 25 europeos | 630 MB |
 | | **Whisper large-v3-turbo** | todos los de la app; admite vocabulario propio | 1,5 GB |
+| | **TinyASR** (Telegram) | es, en, fr, de, it, pt, ru, uk; usa mucha menos memoria | 50 MB por paquete (es + en: 90 MB) |
 | | **Whisper base** | todos los de la app, con menos precisión | 140 MB |
 | | **Hex** (opcional, app aparte) | los del modelo que tengas en Hex | — |
 | Traducción | **Opus-MT** (por defecto) | español ↔ inglés | 2 × 80 MB |
@@ -66,6 +67,29 @@ Tiempo por turno con una frase de 4 s, medido en un equipo de 4 núcleos sin GPU
 Por eso Parakeet es el motor por defecto. Whisper turbo conviene para idiomas no
 europeos, para nombres y marcas (con **Vocabulario para Whisper**) o en equipos
 más potentes.
+
+### TinyASR, para equipos con poca memoria
+
+[TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) es el reconocedor que Telegram
+usa en el móvil. Se elige en **Ajustes → Motores → Reconocimiento de voz**. Se descarga la
+[exportación a ONNX de istupakov](https://huggingface.co/istupakov/tinyasr-onnx) en INT4.
+
+Parakeet se equivoca bastante menos, así que sigue siendo el motor por defecto. Porcentaje
+de palabras erróneas con voz humana (FLEURS, conjunto *dev*; 150 frases en español e
+inglés y 100 en francés; 4 núcleos sin GPU):
+
+| Motor | Español | Inglés | Francés | Español con ruido | Inglés con ruido |
+|---|---|---|---|---|---|
+| Parakeet v3 | 3,7 % | 5,3 % | 5,3 % | 4,9 % | sin medir |
+| **TinyASR** | 6,5 % | 9,1 % | 10,1 % | 10,4 % | 17,0 % |
+| Whisper base | 11,9 % | 9,9 % | sin medir | 28,3 % | sin medir |
+
+El ruido es ruido blanco añadido a 10 dB. Con frases de 4 s, los dos tardan algo más de
+0,2 s. En memoria, los paquetes de español e inglés ocupan unos 290 MB y Parakeet unos
+870 MB.
+
+El repositorio de Telegram declara licencia Apache 2.0; el de la exportación ONNX, GPL-3.0.
+La app no redistribuye los modelos: los descarga al instalar, junto con su licencia.
 
 ### Usar los modelos de Hex
 
@@ -448,7 +472,7 @@ de servidores de versiones anteriores se ignoran.
 
 | Clave | Por defecto | Uso |
 |---|---|---|
-| `asr_engine` | `parakeet` | `parakeet`, `whisper-turbo`, `whisper-base` o `hex` |
+| `asr_engine` | `parakeet` | `parakeet`, `whisper-turbo`, `tinyasr`, `whisper-base` o `hex` |
 | `hex_model` | vacío | modelo de Hex (vacío = el elegido en Hex) |
 | `mt_engine` | `opus` | `opus` o `argos` |
 | `tts_engine` | `piper` | `piper` o `neutts` |

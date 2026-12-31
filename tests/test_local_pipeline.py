@@ -202,6 +202,40 @@ for line in sys.stdin.buffer:
         self.assertEqual(chunks, [b"ya suena"])
 
 
+class TinyAsrTests(unittest.TestCase):
+    def test_each_language_uses_its_pack(self):
+        self.assertEqual(catalog.needed("asr", "tinyasr", "es", "en"), ["tinyasr/en-es-it-pt"])
+        self.assertEqual(catalog.needed("asr", "tinyasr", "en", "es"), ["tinyasr/en-ru-uk"])
+        self.assertEqual(catalog.needed("asr", "tinyasr", "de", "es"), ["tinyasr/fr-de"])
+        self.assertIsNone(catalog.needed("asr", "tinyasr", "ja", "es"))
+        self.assertEqual(set(installer.selection(["spa", "eng"], ["tinyasr"])),
+                         {"tinyasr/en-es-it-pt", "tinyasr/en-ru-uk"})
+
+    def test_plan_falls_back_and_simultaneous_uses_parakeet(self):
+        cfg = validate_config({"asr_engine": "tinyasr"})
+        present = SPANISH_ENGLISH | {"tinyasr/en-es-it-pt", "tinyasr/en-ru-uk", "piper/ja"}
+        with mock.patch.object(local, "present", return_value=present):
+            self.assertEqual(local.plan(cfg, "spa", "eng")["asr"], "tinyasr")
+            self.assertEqual(local.plan(cfg, "fra", "eng", ("asr",))["asr"], "parakeet")  # falta su paquete
+            self.assertTrue(local.simultaneous_ready(cfg, "spa", "eng"))
+            self.assertEqual(local._live_config(cfg)["asr_engine"], "parakeet")
+
+    def test_both_packs_stay_loaded_until_the_engine_changes(self):
+        import numpy as np
+
+        models = local_worker.LocalModels(Path("/nada"))
+        model = mock.Mock(recognize=mock.Mock(return_value=" hola "))
+        with mock.patch.object(models, "_load", return_value=model) as load, \
+                mock.patch.object(local_worker, "wav_to_float32", return_value=np.zeros(16000, np.float32)):
+            for language in ("es", "en", "es"):
+                self.assertEqual(models.transcribe(b"wav", language, "tinyasr"), "hola")
+                self.assertEqual(model.recognize.call_args.kwargs["language"], language)
+            self.assertEqual(load.call_count, 2)
+            self.assertEqual(models.loaded, ["tinyasr/en-es-it-pt", "tinyasr/en-ru-uk"])
+            models._recognizer("parakeet")
+            self.assertEqual(models.loaded, ["parakeet"])
+
+
 class ModelInstallTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

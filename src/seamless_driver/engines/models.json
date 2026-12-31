@@ -67,6 +67,144 @@
    }
   ]
  },
+ "tinyasr/en-es-it-pt": {
+  "files": [
+   {
+    "path": "tinyasr/en-es-it-pt/config.json",
+    "url": "https://huggingface.co/istupakov/tinyasr-onnx/resolve/0581053930cfdbe9fa4b5ba105046b0f258f5e70/en-es-it-pt/config.json",
+    "sha256": "b6f0df0a575a2064a5621bf98f2fc5ea5ce77800d4cc2f16d3e1a3ae709c14f6",
+    "size": 421
+   },
+   {
+    "path": "tinyasr/en-es-it-pt/decoder.int4.onnx",
+    "url": "https://huggingface.co/istupakov/tinyasr-onnx/resolve/0581053930cfdbe9fa4b5ba105046b0f258f5e70/en-es-it-pt/decoder.int4.onnx",
+    "sha256": "f774b87357e47877a2e50aa7138149f5cdd176782087a0927b10535b4cbf5868",
+    "size": 2400814
+   },
+   {
+    "path": "tinyasr/en-es-it-pt/encoder.int4.onnx",
+    "url": "https://huggingface.co/istupakov/tinyasr-onnx/resolve/0581053930cfdbe9fa4b5ba105046b0f258f5e70/en-es-it-pt/encoder.int4.onnx",
+    "sha256": "306a99fd341adf0e5283cb39a1f0707f080669905a4ce8b33002990ceb5e3888",
+    "size": 42429261
+   },
+   {
+    "path": "tinyasr/en-es-it-pt/joiner.int4.onnx",
+    "url": "https://huggingface.co/istupakov/tinyasr-onnx/resolve/0581053930cfdbe9fa4b5ba105046b0f258f5e70/en-es-it-pt/joiner.int4.onnx",
+    "sha256": "fe8ee2bb7cc35ed28dadae3dfa564c506fde9a0e5013fdd9d776a8b74150e77d",
+    "size": 2152402
+   },
+   {
+    "path": "tinyasr/en-es-it-pt/tokens.json",
+    "url": "https://huggingface.co/istupakov/tinyasr-onnx/resolve/0581053930cfdbe9fa4b5ba105046b0f258f5e70/en-es-it-pt/tokens.json",
+    "sha256": "cc4e4f55f92782678576ee99898a2fe25e55600481f00598aa5e147254223d37",
+    "size": 44997
+   },
+   {
+    "path": "tinyasr/en-es-it-pt/LICENSE",
+    "url": "https://huggingface.co/istupakov/tinyasr-onnx/resolve/0581053930cfdbe9fa4b5ba105046b0f258f5e70/LICENSE",
+    "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "size": 35149
+   },
+   {
+    "path": "tinyasr/en-es-it-pt/README.md",
+    "url": "https://huggingface.co/istupakov/tinyasr-onnx/resolve/0581053930cfdbe9fa4b5ba105046b0f258f5e70/README.md",
+    "sha256": "c7be95c73b27d7de19328bcd16e1a24cfd3aa3f0d2a9af92dc81edf197231571",
+    "size": 3462
+   }
+  ]
+ },
+ "tinyasr/en-ru-uk": {
+  "files": [
+   {
+    "path": "tinyasr/en-ru-uk/config.json",
+    "url": "https://huggingface.co/istupakov/tinyasr-onnx/resolve/0581053930cfdbe9fa4b5ba105046b0f258f5e70/en-ru-uk/config.json",
+    "sha256": "b0867daa581ff96ac12a2130d8e2fdeafc68be89049ddc286ecb5450f0289fae",
+    "size": 438
+   },
+   {
+    "path": "tinyasr/en-ru-uk/decoder.int4.onnx",
+    "url": "https://huggingface.co/istupakov/tinyasr-onnx/resolve/0581053930cfdbe9fa4b5ba105046b0f258f5e70/en-ru-uk/decoder.int4.onnx",
+    "sha256": "daca3c56f4c2d6807368d39b694fe90f44b900836d1a097e91ceb5db7c8f0506",
+    "size": 4278911
+   },
+   {
+    "path": "tinyasr/en-ru-uk/encoder.int4.onnx",
+    "url": "https://huggingface.co/istupakov/tinyasr-onnx/resolve/0581053930cfdbe9fa4b5ba105046b0f258f5e70/en-ru-uk/encoder.int4.onnx",
+    "sha256": "f10b86af39b38070e6c96c3a6892816d9e311d93785cd519970904d4c38f01f7",
+    "size": 42429261
+   },
+   {
+    "path": "tinyasr/en-ru-uk/joiner.int4.onnx",
+    "url": "https://huggingface.co/istupakov/tinyasr-onnx/resolve/0581053930cfdbe9fa4b5ba105046b0f258f5e70/en-ru-uk/joiner.int4.onnx",
+    "sha256": "8553e6e724ae635bb8ef9360fbea320c79b69f75fbadb8f9830cf3edb9155ca8",
+    "size": 1622473
+   },
+   {
+    "path": "tinyasr/en-ru-uk/tokens.json",
+    "url": "https://huggingface.co/istupakov/tinyasr-onnx/resolve/0581053930cfdbe9fa4b5ba105046b0f258f5e70/en-ru-uk/tokens.json",
+    "sha256": "008f37348ae8075df2ba0ad6a0772d5a924dfe54da2c23948d9e34cc4032093d",
+    "size": 38868
+   },
+   {
+    "path": "tinyasr/en-ru-uk/LICENSE",
+    "url": "https://huggingface.co/istupakov/tinyasr-onnx/resolve/0581053930cfdbe9fa4b5ba105046b0f258f5e70/LICENSE",
+    "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "size": 35149
+   },
+   {
+    "path": "tinyasr/en-ru-uk/README.md",
+    "url": "https://huggingface.co/istupakov/tinyasr-onnx/resolve/0581053930cfdbe9fa4b5ba105046b0f258f5e70/README.md",
+    "sha256": "c7be95c73b27d7de19328bcd16e1a24cfd3aa3f0d2a9af92dc81edf197231571",
+    "size": 3462
+   }
+  ]
+ },
+ "tinyasr/fr-de": {
+  "files": [
+   {
+    "path": "tinyasr/fr-de/config.json",
+    "url": "https://huggingface.co/istupakov/tinyasr-onnx/resolve/0581053930cfdbe9fa4b5ba105046b0f258f5e70/fr-de/config.json",
+    "sha256": "52c2156ea193dd62c33e4e9204565fb46fe43444cc99a882ee9b156c2820dbbd",
+    "size": 398
+   },
+   {
+    "path": "tinyasr/fr-de/decoder.int4.onnx",
+    "url": "https://huggingface.co/istupakov/tinyasr-onnx/resolve/0581053930cfdbe9fa4b5ba105046b0f258f5e70/fr-de/decoder.int4.onnx",
+    "sha256": "4314a10251836a69df759c1fc965037adcf38b9abd6656bc2f873e674af8d19d",
+    "size": 3754624
+   },
+   {
+    "path": "tinyasr/fr-de/encoder.int4.onnx",
+    "url": "https://huggingface.co/istupakov/tinyasr-onnx/resolve/0581053930cfdbe9fa4b5ba105046b0f258f5e70/fr-de/encoder.int4.onnx",
+    "sha256": "f8afcb25e6be72dbd0776288e3127f7e75ce00ef15e6dc5414c16657de0aa39d",
+    "size": 42429261
+   },
+   {
+    "path": "tinyasr/fr-de/joiner.int4.onnx",
+    "url": "https://huggingface.co/istupakov/tinyasr-onnx/resolve/0581053930cfdbe9fa4b5ba105046b0f258f5e70/fr-de/joiner.int4.onnx",
+    "sha256": "2f3085f456aaa720a5dee637f4da9e0de6e74d30975a87304d7e483dc96f52f8",
+    "size": 1088969
+   },
+   {
+    "path": "tinyasr/fr-de/tokens.json",
+    "url": "https://huggingface.co/istupakov/tinyasr-onnx/resolve/0581053930cfdbe9fa4b5ba105046b0f258f5e70/fr-de/tokens.json",
+    "sha256": "9a5f5da9d45c8379c7256940be33547310a60463857e37a880441e780b7a6669",
+    "size": 22688
+   },
+   {
+    "path": "tinyasr/fr-de/LICENSE",
+    "url": "https://huggingface.co/istupakov/tinyasr-onnx/resolve/0581053930cfdbe9fa4b5ba105046b0f258f5e70/LICENSE",
+    "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "size": 35149
+   },
+   {
+    "path": "tinyasr/fr-de/README.md",
+    "url": "https://huggingface.co/istupakov/tinyasr-onnx/resolve/0581053930cfdbe9fa4b5ba105046b0f258f5e70/README.md",
+    "sha256": "c7be95c73b27d7de19328bcd16e1a24cfd3aa3f0d2a9af92dc81edf197231571",
+    "size": 3462
+   }
+  ]
+ },
  "parakeet": {
   "files": [
    {

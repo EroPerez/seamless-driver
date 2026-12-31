@@ -271,10 +271,10 @@ class EngineTests(HexCase):
         self.open_hex()
         worker = self.worker()
         for keep in (True, False):
-            worker.models._asr = ("parakeet", object())
+            worker.models._asr = {"parakeet": object()}
             with mock.patch.object(worker.models, "_piper"):
                 worker.handle({**self.request(), "cmd": "warmup", "tts": "piper", "keep": keep})
-            self.assertEqual(worker.models._asr[0], "parakeet" if keep else "")
+            self.assertEqual(list(worker.models._asr), ["parakeet"] if keep else [])
 
     def test_turn_reports_the_engine_really_used(self):
         self.open_hex()

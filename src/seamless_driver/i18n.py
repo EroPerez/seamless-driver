@@ -271,6 +271,8 @@ EN: dict[str, str] = {
     "25 idiomas europeos, y reconoce cuál hablas. El más rápido.": "25 European languages, and it detects which one you speak. The fastest.",
     "Casi cualquier idioma, y lee tu vocabulario. El más preciso y el más lento.": "Almost any language, and it reads your vocabulary. The most accurate and the slowest.",
     "Casi cualquier idioma. Ligero y menos preciso.": "Almost any language. Light and less accurate.",
+    "8 idiomas europeos. Usa mucha menos memoria que Parakeet, pero se equivoca más.":
+        "8 European languages. Uses much less memory than Parakeet, but makes more mistakes.",
     "Usa los modelos que ya tengas en la app Hex. Si falla, se usa otro motor instalado.": "Uses the models you already have in the Hex app. If it fails, another installed engine is used.",
     "Clonar textos con OpenVoice": "Clone text with OpenVoice",
     "Lee cualquier texto con la grabación de referencia de arriba (más de 5 segundos de voz). No cambia las llamadas. Idiomas: {0}.":

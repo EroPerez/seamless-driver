@@ -71,6 +71,10 @@ _ARGOS = {"no": "nb"}
 _PARAKEET = frozenset(
     "bg hr cs da nl en et fi fr de el hu it lv lt mt pl pt ro sk sl es sv ru uk".split())
 _NEUTTS = frozenset("en fr de es pt it ko zh ja".split())
+# TinyASR se publica en paquetes de pocos idiomas. El inglés está en dos: el de
+# ``en-ru-uk`` se equivoca menos.
+_TINYASR = {"en": "en-ru-uk", "ru": "en-ru-uk", "uk": "en-ru-uk", "es": "en-es-it-pt",
+            "it": "en-es-it-pt", "pt": "en-es-it-pt", "fr": "fr-de", "de": "fr-de"}
 
 
 class Engine(NamedTuple):
@@ -84,6 +88,8 @@ ENGINES: dict[str, dict[str, Engine]] = {
         "parakeet": Engine("Parakeet v3", "25 idiomas europeos, y reconoce cuál hablas. El más rápido."),
         "whisper-turbo": Engine(
             "Whisper large-v3-turbo", "Casi cualquier idioma, y lee tu vocabulario. El más preciso y el más lento."),
+        "tinyasr": Engine(
+            "TinyASR (Telegram)", "8 idiomas europeos. Usa mucha menos memoria que Parakeet, pero se equivoca más."),
         "whisper-base": Engine("Whisper base", "Casi cualquier idioma. Ligero y menos preciso."),
         "hex": Engine("Hex", "Usa los modelos que ya tengas en la app Hex. Si falla, se usa otro motor instalado."),
     },
@@ -141,12 +147,20 @@ def component_files(name: str) -> list[str]:
             if not item["path"].endswith((".MODEL_CARD", "README.md", "LICENSE"))]
 
 
+def recognizer(engine: str, language: str) -> str:
+    """Modelo de voz a texto de un motor para ese idioma; vacío si no lo admite."""
+    if engine == "tinyasr":
+        return f"tinyasr/{_TINYASR[language]}" if language in _TINYASR else ""
+    return "" if engine == "parakeet" and language not in _PARAKEET else engine
+
+
 def needed(layer: str, engine: str, source: str, target: str) -> list[str] | None:
     """Modelos que usa un motor para un par de códigos cortos; None si no lo admite."""
     if engine in EXTERNAL:
         return None
     if layer == "asr":
-        return None if engine == "parakeet" and source not in _PARAKEET else [engine]
+        name = recognizer(engine, source)
+        return [name] if name else None
     if layer == "mt":
         if engine == "opus":
             return [f"opus/{source}-{target}"] if {source, target} == {"es", "en"} else None
