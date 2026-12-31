@@ -57,7 +57,7 @@ i18n.set_language(_saved["ui_language"])
 LANG_NAMES = LANG_NAMES_ES if i18n.current() == "es" else LANGUAGES
 
 APP_ID = "io.github.seamlessdriver.App"
-VERSION = "3.2.0"
+VERSION = "3.3.0"
 DAEMON_HOST = "127.0.0.1"
 DAEMON_PORT = int(os.environ.get("SEAMLESS_DRIVER_DAEMON_PORT", "8766"))
 DAEMON_URL = f"http://{DAEMON_HOST}:{DAEMON_PORT}"
