@@ -4,8 +4,8 @@
 Corre con el Python del entorno privado (``venv/``) y carga cada modelo la
 primera vez que se usa:
 
-* Voz a texto: Parakeet v3 (onnx-asr) o Whisper (faster-whisper). También puede
-  pedírselo a la app Hex, por 127.0.0.1.
+* Voz a texto: Parakeet v3 o TinyASR (onnx-asr), o Whisper (faster-whisper).
+  También puede pedírselo a la app Hex, por 127.0.0.1.
 * Traducción: Opus-MT o paquetes de Argos Translate (CTranslate2).
 * Mejora de la frase en el mismo idioma: Qwen2.5 (CTranslate2).
 * Texto a voz: Piper o NeuTTS Mini.
@@ -263,18 +263,19 @@ class Polisher:
 
 
 class LocalModels:
-    """Carga perezosa de los modelos. Solo hay un reconocedor en memoria a la vez."""
+    """Carga perezosa de los modelos. Solo hay un motor de voz a texto en memoria a la vez."""
 
     def __init__(self, models_dir: Path) -> None:
         self.models_dir = models_dir
-        self._asr: tuple[str, Any] = ("", None)
+        # De un solo motor; TinyASR puede tener cargado un paquete por idioma.
+        self._asr: dict[str, Any] = {}
         self._cache: dict[str, Any] = {}
         self._cloned: tuple | None = None
         self.hex = hex.HexClient()
 
     @property
     def loaded(self) -> list[str]:
-        return [name for name in (self._asr[0], *self._cache) if name]
+        return [*self._asr, *self._cache]
 
     def _load(self, name: str, build: Callable[[], Any]) -> Any:
         missing = [path for path in catalog.component_files(name) if not (self.models_dir / path).is_file()]
@@ -294,30 +295,42 @@ class LocalModels:
 
     # -- voz a texto ----------------------------------------------------------
 
-    def _recognizer(self, engine: str) -> Any:
-        if self._asr[0] == engine:
-            return self._asr[1]
-        folder = str(self.models_dir / engine)
+    def _recognizer(self, name: str) -> Any:
+        if name in self._asr:
+            return self._asr[name]
+        engine = name.split("/")[0]
+        folder = str(self.models_dir / name)
 
         def build() -> Any:
             if engine == "parakeet":
                 import onnx_asr
 
                 return onnx_asr.load_model("nemo-parakeet-tdt-0.6b-v3", folder, quantization="int8")
+            if engine == "tinyasr":
+                import onnx_asr
+
+                return onnx_asr.load_model("tinyasr", folder, quantization="int4")
             from faster_whisper import WhisperModel
 
             return WhisperModel(folder, device="cpu", compute_type="int8", local_files_only=True,
                                 cpu_threads=THREADS)
 
-        self._asr = ("", None)  # libera el anterior antes de cargar otro
-        self._asr = (engine, self._load(engine, build))
-        return self._asr[1]
+        if any(other.split("/")[0] != engine for other in self._asr):
+            self._asr = {}  # libera el motor anterior antes de cargar otro
+        self._asr[name] = self._load(name, build)
+        return self._asr[name]
 
     def transcribe(self, audio: bytes, language: str, engine: str, vocabulary: str = "") -> str:
         samples = wav_to_float32(audio)
-        model = self._recognizer(engine)
+        name = catalog.recognizer(engine, language)
+        if not name:
+            raise WorkerError(f"El motor {engine} no admite el idioma «{language}».")
+        model = self._recognizer(name)
         try:
-            if engine == "parakeet":
+            if engine == "tinyasr":
+                parts = [model.recognize(piece, sample_rate=RATE, language=language)
+                         for piece in self._pieces(samples)]
+            elif engine == "parakeet":
                 parts = [model.recognize(piece, sample_rate=RATE) for piece in self._pieces(samples)]
             else:
                 segments, _info = model.transcribe(
@@ -342,11 +355,11 @@ class LocalModels:
         self.hex.forget_failure()
         self.hex.transcribe(pcm16_to_wav(bytes(2 * RATE), RATE), language, model, timeout=HEX_LOAD_TIMEOUT)
         if not keep:
-            self._asr = ("", None)
+            self._asr = {}
 
     @staticmethod
     def _pieces(samples: Any) -> Iterator[Any]:
-        """Parakeet lee el audio de una vez: los archivos largos se cortan en los silencios."""
+        """Parakeet y TinyASR leen el audio de una vez: los archivos largos se cortan en los silencios."""
         if len(samples) <= 30 * RATE:
             yield samples
             return
@@ -573,7 +586,7 @@ class LocalWorker:
 
     def _warm_recognizer(self, request: dict[str, Any], source: str, asr: str) -> None:
         if asr != "hex":
-            self.models._recognizer(asr)
+            self.models._recognizer(catalog.recognizer(asr, source) or asr)
             return
         try:
             self.models.warm_hex(source, str(request.get("hex_model") or ""), bool(request.get("keep")))
@@ -581,7 +594,7 @@ class LocalWorker:
             fallback = str(request.get("asr_fallback") or "")
             if not fallback:
                 raise WorkerError(f"No se pudo usar Hex: {exc}") from exc
-            self.models._recognizer(fallback)
+            self.models._recognizer(catalog.recognizer(fallback, source) or fallback)
 
     def _recognize(self, request: dict[str, Any], source: str, asr: str, result: dict[str, Any]) -> str:
         """Texto del audio. Si Hex falla se usa el otro motor y se anota en ``result``."""

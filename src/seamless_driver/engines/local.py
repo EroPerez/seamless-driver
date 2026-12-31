@@ -166,8 +166,11 @@ def improve_problem(source: str) -> str:
 
 
 def _live_config(cfg: dict[str, Any]) -> dict[str, Any]:
-    """Hex no da los tiempos de cada palabra, así que en simultáneo se usa Parakeet."""
-    return {**cfg, "asr_engine": "parakeet"} if cfg["asr_engine"] == "hex" else cfg
+    """En simultáneo, en lugar de Hex o TinyASR se usa Parakeet.
+
+    Hex no da los tiempos de cada palabra, y el modo se ha probado solo con Parakeet.
+    """
+    return {**cfg, "asr_engine": "parakeet"} if cfg["asr_engine"] in ("hex", "tinyasr") else cfg
 
 
 def simultaneous_ready(cfg: dict[str, Any], source: str, target: str) -> bool:

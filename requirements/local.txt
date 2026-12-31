@@ -1,8 +1,8 @@
 # Entorno privado de los motores locales. Versiones probadas con Python 3.12;
 # se instalan en ~/.local/share/seamless-driver/venv.
-# Voz a texto: Whisper y Parakeet
+# Voz a texto: Whisper, Parakeet y TinyASR
 faster-whisper==1.2.1
-onnx-asr==0.13.0
+onnx-asr==0.14.0
 # faster-whisper 1.2.1 no lee MP3 ni M4A con av 19
 av==17.1.0
 # Traducción: Opus-MT y Argos (sacremoses y subword-nmt, para algunos paquetes)
